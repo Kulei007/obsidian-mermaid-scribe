@@ -6,6 +6,7 @@ import {
 import { DIAGRAM_TEMPLATES } from "../templates";
 import { t, templateLabel } from "../i18n";
 import {
+  findFrontmatterBlock,
   FRONTMATTER_SNIPPET,
   FrontmatterCompletion,
   getFrontmatterCompletion,
@@ -132,6 +133,7 @@ function symbolOptions(symbols: MermaidSymbol[]): Completion[] {
   return options;
 }
 
+/** Builds key/value completions for the frontmatter block. */
 function buildFrontmatterResult(
   context: CompletionContext,
   frontmatter: FrontmatterCompletion,
@@ -163,22 +165,6 @@ function buildFrontmatterResult(
     : null;
 }
 
-/** Standalone source for the frontmatter block (used by the Tab trigger). */
-export function frontmatterCompletion(
-  context: CompletionContext,
-): CompletionResult | null {
-  const doc = context.state.doc;
-  const lineObj = doc.lineAt(context.pos);
-  const frontmatter = getFrontmatterCompletion(
-    (index) => doc.line(index + 1).text,
-    doc.lines - 1,
-    lineObj.number - 1,
-    context.pos - lineObj.from,
-  );
-  if (!frontmatter) return null;
-  return buildFrontmatterResult(context, frontmatter);
-}
-
 export function completeMermaid(
   context: CompletionContext,
   symbols: MermaidSymbol[] = [],
@@ -188,15 +174,21 @@ export function completeMermaid(
   const lineIndex = lineObj.number - 1;
   const getLine = (index: number) => doc.line(index + 1).text;
 
-  // Frontmatter config block: keys after indentation, values after `key:`.
-  const frontmatter = getFrontmatterCompletion(
-    getLine,
-    doc.lines - 1,
-    lineIndex,
-    context.pos - lineObj.from,
-  );
-  if (frontmatter) {
-    return buildFrontmatterResult(context, frontmatter);
+  // Frontmatter config block: complete keys/values there, and suppress every
+  // other completion (quoted values, hex colors, …).
+  const block = findFrontmatterBlock(getLine, doc.lines - 1);
+  const inFrontmatter =
+    !!block &&
+    lineIndex > block.start &&
+    (block.end === null || lineIndex < block.end);
+  if (inFrontmatter) {
+    const frontmatter = getFrontmatterCompletion(
+      getLine,
+      doc.lines - 1,
+      lineIndex,
+      context.pos - lineObj.from,
+    );
+    return frontmatter ? buildFrontmatterResult(context, frontmatter) : null;
   }
 
   // Typing `---` on the first content line offers the full config block.

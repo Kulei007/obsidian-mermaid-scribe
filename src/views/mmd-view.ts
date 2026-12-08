@@ -272,7 +272,7 @@ export class MmdView extends TextFileView {
           foldByIndent(),
           frontmatterHighlighting(),
           frontmatterValueTrigger(),
-          createFrontmatterTabSupport(() => true, false),
+          createFrontmatterTabSupport(() => true),
           autocompletion({
             override: [createMermaidCompletionSource(() => this.getSymbols())],
           }),

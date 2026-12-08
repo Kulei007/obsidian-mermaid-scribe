@@ -1,20 +1,26 @@
-import { autocompletion, startCompletion } from "@codemirror/autocomplete";
+import { indentMore } from "@codemirror/commands";
 import { Extension, Prec } from "@codemirror/state";
 import { EditorView, keymap } from "@codemirror/view";
-import { getFrontmatterCompletion } from "../analysis/frontmatter";
-import { frontmatterCompletion } from "./mermaid-completion";
+import {
+  getFrontmatterCompletion,
+  keyOptionsFor,
+  valueOptionsFor,
+} from "../analysis/frontmatter";
+import {
+  closeFrontmatterMenu,
+  FrontmatterMenuItem,
+  openFrontmatterMenu,
+} from "./frontmatter-menu";
 
 /**
- * Tab inside the `--- ... ---` block opens the key/value candidates instead
- * of indenting. In Markdown notes (`withAutocompletion`) a dedicated
- * completion instance is added — Obsidian's editor does not provide a
- * CodeMirror autocompletion; the `.mmd` view reuses its existing one.
+ * Tab inside the `--- ... ---` block indents the line and opens the
+ * key/value candidates in a floating menu (works identically in Markdown
+ * notes and the `.mmd` view — no dependency on CodeMirror autocompletion).
  */
 export function createFrontmatterTabSupport(
   inMermaid: (view: EditorView, pos: number) => boolean,
-  withAutocompletion: boolean,
 ): Extension {
-  const tabKeymap = Prec.highest(
+  return Prec.highest(
     keymap.of([
       {
         key: "Tab",
@@ -33,17 +39,25 @@ export function createFrontmatterTabSupport(
           );
           if (!frontmatter) return false;
 
-          startCompletion(view);
+          const items: FrontmatterMenuItem[] =
+            frontmatter.kind === "values"
+              ? valueOptionsFor(frontmatter.key).map((value) => ({
+                  label: value,
+                  insert: value,
+                }))
+              : keyOptionsFor(frontmatter.parentKey).map((key) => ({
+                  label: `${key}:`,
+                  insert: `${key}:`,
+                }));
+          if (items.length === 0) return false;
+
+          indentMore(view);
+          openFrontmatterMenu(view, view.state.selection.main.from, items);
           return true;
         },
       },
     ]),
   );
-
-  return withAutocompletion
-    ? [tabKeymap, autocompletion({
-        override: [frontmatterCompletion],
-        activateOnTyping: false,
-      })]
-    : tabKeymap;
 }
+
+export { closeFrontmatterMenu };

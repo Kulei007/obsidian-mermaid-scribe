@@ -17,6 +17,7 @@ import {
 } from "./mermaid-fence";
 import { KEYWORDS } from "./mermaid-completion";
 import {
+  findFrontmatterBlock,
   FRONTMATTER_SNIPPET,
   getFrontmatterCompletion,
   keyOptionsFor,
@@ -77,15 +78,25 @@ export class MermaidEditorSuggest extends EditorSuggest<MermaidSuggestion> {
     if (before.trimStart().startsWith("%%")) return null;
     if (!this.findEnclosingFence(editor, file, cursor.line)) return null;
 
-    // Frontmatter config block: complete keys and values (values also pop
-    // right after `key:` thanks to the empty query).
-    const frontmatter = getFrontmatterCompletion(
+    // Frontmatter config block: complete keys and values; inside quoted or
+    // otherwise non-word values, suppress all completion.
+    const fmBlock = findFrontmatterBlock(
       (index) => editor.getLine(index),
       editor.lineCount() - 1,
-      cursor.line,
-      cursor.ch,
     );
-    if (frontmatter) {
+    const inFrontmatter =
+      !!fmBlock &&
+      cursor.line > fmBlock.start &&
+      (fmBlock.end === null || cursor.line < fmBlock.end);
+    if (inFrontmatter) {
+      const frontmatter = getFrontmatterCompletion(
+        (index) => editor.getLine(index),
+        editor.lineCount() - 1,
+        cursor.line,
+        cursor.ch,
+      );
+      if (!frontmatter) return null;
+
       const wordMatch = /[\w-]*$/.exec(before);
       const fromCh = cursor.ch - (wordMatch?.[0].length ?? 0);
       return {
@@ -126,13 +137,23 @@ export class MermaidEditorSuggest extends EditorSuggest<MermaidSuggestion> {
   }
 
   override getSuggestions(context: EditorSuggestContext): MermaidSuggestion[] {
-    const frontmatter = getFrontmatterCompletion(
+    const fmBlock = findFrontmatterBlock(
       (index) => context.editor.getLine(index),
       context.editor.lineCount() - 1,
-      context.start.line,
-      context.start.ch + context.query.length,
     );
-    if (frontmatter) {
+    const inFrontmatter =
+      !!fmBlock &&
+      context.start.line > fmBlock.start &&
+      (fmBlock.end === null || context.start.line < fmBlock.end);
+    if (inFrontmatter) {
+      const frontmatter = getFrontmatterCompletion(
+        (index) => context.editor.getLine(index),
+        context.editor.lineCount() - 1,
+        context.start.line,
+        context.start.ch + context.query.length,
+      );
+      if (!frontmatter) return [];
+
       const partial = context.query.toLowerCase();
       if (frontmatter.kind === "values") {
         return valueOptionsFor(frontmatter.key)

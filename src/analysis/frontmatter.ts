@@ -157,6 +157,10 @@ export function getFrontmatterCompletion(
     };
   }
 
+  // Cursor already sits in a value that is not a plain word (quoted string,
+  // hex color, …): no completion at all.
+  if (/^\s*[\w-]+\s*:/.test(before)) return null;
+
   return {
     kind: "keys",
     parentKey: parentKeyBefore(getLine, block, line, indentOf(before)),
