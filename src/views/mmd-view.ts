@@ -88,6 +88,62 @@ function diagramHeaderLine(text: string): string {
   return index >= 0 ? lines[index] : "";
 }
 
+function highlightLabel(text: string, query: string): DocumentFragment {
+  const fragment = document.createDocumentFragment();
+  const index = query ? text.toLowerCase().indexOf(query.toLowerCase()) : -1;
+  if (index < 0) {
+    fragment.appendChild(document.createTextNode(text));
+    return fragment;
+  }
+  fragment.appendChild(document.createTextNode(text.slice(0, index)));
+  const matched = document.createElement("span");
+  matched.className = "mermaid-scribe-suggest-match";
+  matched.textContent = text.slice(index, index + query.length);
+  fragment.appendChild(matched);
+  fragment.appendChild(document.createTextNode(text.slice(index + query.length)));
+  return fragment;
+}
+
+/** Two-line item DOM shared with the Markdown suggestions (label + name / type). */
+function buildCompletionItem(
+  completion: Completion,
+  state: EditorState,
+): HTMLElement {
+  const typed = completion as Completion & { name?: string };
+  const wrap = document.createElement("div");
+  wrap.className = "mermaid-scribe-completion-item";
+
+  const row = document.createElement("div");
+  row.className = "mermaid-scribe-suggest-row";
+
+  const label = document.createElement("span");
+  label.className = "mermaid-scribe-suggest-label";
+
+  const selection = state.selection.main;
+  const line = state.doc.lineAt(selection.from);
+  const before = line.text.slice(0, selection.from - line.from);
+  const query = /[\w-]*$/.exec(before)?.[0] ?? "";
+  label.appendChild(highlightLabel(typed.displayLabel || typed.label, query));
+  row.appendChild(label);
+
+  if (typed.name) {
+    const name = document.createElement("span");
+    name.className = "mermaid-scribe-suggest-name";
+    name.textContent = typed.name;
+    row.appendChild(name);
+  }
+  wrap.appendChild(row);
+
+  if (typed.detail) {
+    const detail = document.createElement("div");
+    detail.className = "mermaid-scribe-suggest-type";
+    detail.textContent = typed.detail;
+    wrap.appendChild(detail);
+  }
+
+  return wrap;
+}
+
 function detectLanguageId(header: string): MermaidLanguageId {
   const normalized = header.trim().toLowerCase();
   if (normalized.startsWith("flowchart") || normalized.startsWith("graph")) {
@@ -279,16 +335,9 @@ export class MmdView extends TextFileView {
             icons: false,
             addToOptions: [
               {
-                position: 70,
-                render: (completion) => {
-                  const name = (completion as Completion & { name?: string })
-                    .name;
-                  if (!name) return null;
-                  const span = document.createElement("span");
-                  span.className = "mermaid-scribe-completion-name";
-                  span.textContent = name;
-                  return span;
-                },
+                position: 10,
+                render: (completion, state) =>
+                  buildCompletionItem(completion as Completion, state),
               },
             ],
           }),

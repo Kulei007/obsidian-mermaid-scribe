@@ -115,8 +115,9 @@
   font-size: var(--font-ui-smaller);
 }
 
-/* Unified look for the .mmd view's CodeMirror completion popup,
-   matched to Obsidian's native suggestion box used in Markdown notes. */
+/* Unified look for the .mmd view's CodeMirror completion popup.
+   The native label/detail are hidden and replaced by our own two-line DOM
+   (same classes as the Markdown suggestions). */
 .mermaid-scribe-editor .cm-tooltip.cm-tooltip-autocomplete {
   min-width: 240px;
   max-width: 480px;
@@ -134,45 +135,28 @@
   max-height: 320px;
 }
 
-.mermaid-scribe-editor .cm-tooltip-autocomplete ul li {
-  display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  width: 100%;
-  padding: 4px 8px;
+.mermaid-scribe-editor .cm-tooltip.cm-tooltip-autocomplete > ul > li {
+  padding: 4px 8px !important;
   border-radius: var(--radius-s, 4px);
-  color: var(--text-normal);
+  white-space: normal !important;
 }
 
-.mermaid-scribe-editor .cm-tooltip-autocomplete ul li[aria-selected] {
-  background: var(--background-modifier-hover);
-  color: var(--text-normal);
+.mermaid-scribe-editor .cm-tooltip.cm-tooltip-autocomplete > ul > li[aria-selected] {
+  background: var(--background-modifier-hover) !important;
+  color: var(--text-normal) !important;
 }
 
-.mermaid-scribe-editor .cm-tooltip-autocomplete .cm-completionLabel {
-  color: var(--text-normal);
-}
-
-.mermaid-scribe-editor .cm-tooltip-autocomplete .cm-completionMatchedText {
-  color: var(--text-accent);
-  text-decoration: none;
-}
-
-.mermaid-scribe-editor .cm-tooltip-autocomplete .mermaid-scribe-completion-name {
-  margin-left: auto;
-  padding-left: 12px;
-  color: var(--text-muted);
-  font-size: var(--font-ui-smaller);
-}
-
+.mermaid-scribe-editor .cm-tooltip-autocomplete .cm-completionLabel,
 .mermaid-scribe-editor .cm-tooltip-autocomplete .cm-completionDetail {
-  flex-basis: 100%;
-  margin-left: 0;
-  padding-left: 0;
-  margin-top: 1px;
-  color: var(--text-muted);
-  font-size: var(--font-ui-smaller);
-  font-style: normal;
+  display: none !important;
+}
+
+.mermaid-scribe-completion-item {
+  width: 100%;
+}
+
+.mermaid-scribe-suggest-match {
+  color: var(--text-accent);
 }
 
 .mermaid-scribe-color-header {
