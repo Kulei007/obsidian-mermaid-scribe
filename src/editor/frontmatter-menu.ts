@@ -3,6 +3,8 @@ import type { EditorView } from "@codemirror/view";
 export interface FrontmatterMenuItem {
   label: string;
   insert: string;
+  name?: string;
+  detail?: string;
 }
 
 let activeMenu: { destroy(): void } | null = null;
@@ -71,8 +73,15 @@ export function openFrontmatterMenu(
     const button = dom.createEl("button", {
       cls: "mermaid-scribe-fm-item",
       attr: { type: "button" },
-      text: item.label,
     });
+    const row = button.createDiv({ cls: "mermaid-scribe-suggest-row" });
+    row.createSpan({ cls: "mermaid-scribe-suggest-label", text: item.label });
+    if (item.name) {
+      row.createSpan({ cls: "mermaid-scribe-suggest-name", text: item.name });
+    }
+    if (item.detail) {
+      button.createDiv({ cls: "mermaid-scribe-suggest-type", text: item.detail });
+    }
     button.addEventListener("mousedown", (event) => event.preventDefault());
     button.addEventListener("mouseenter", () => setActive(index));
     button.addEventListener("click", () => apply(item));

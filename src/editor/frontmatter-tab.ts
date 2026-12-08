@@ -6,6 +6,7 @@ import {
   keyOptionsFor,
   valueOptionsFor,
 } from "../analysis/frontmatter";
+import { configKeyLabel, configValueLabel, t } from "../i18n";
 import {
   closeFrontmatterMenu,
   FrontmatterMenuItem,
@@ -44,10 +45,14 @@ export function createFrontmatterTabSupport(
               ? valueOptionsFor(frontmatter.key).map((value) => ({
                   label: value,
                   insert: value,
+                  name: configValueLabel(value),
+                  detail: t("completion.frontmatterValue"),
                 }))
               : keyOptionsFor(frontmatter.parentKey).map((key) => ({
                   label: `${key}:`,
                   insert: `${key}:`,
+                  name: configKeyLabel(key),
+                  detail: t("completion.frontmatterKey"),
                 }));
           if (items.length === 0) return false;
 

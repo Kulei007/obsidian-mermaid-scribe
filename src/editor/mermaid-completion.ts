@@ -4,7 +4,13 @@ import {
   CompletionResult,
 } from "@codemirror/autocomplete";
 import { DIAGRAM_TEMPLATES } from "../templates";
-import { t, templateLabel } from "../i18n";
+import {
+  configKeyLabel,
+  configValueLabel,
+  symbolKindLabel,
+  t,
+  templateLabel,
+} from "../i18n";
 import {
   findFrontmatterBlock,
   FRONTMATTER_SNIPPET,
@@ -103,13 +109,18 @@ const ARROW_OPTIONS: Completion[] = ARROWS.map((label) => ({
   detail: t("completion.arrowDetail"),
 }));
 
-const TEMPLATE_OPTIONS: Completion[] = DIAGRAM_TEMPLATES.map((template) => ({
-  label: template.header,
-  displayLabel: `${templateLabel(template)} (${template.header})`,
-  type: "class",
-  detail: t("completion.templateDetail"),
-  apply: `${template.header}\n${template.body}`,
-}));
+type NamedCompletion = Completion & { name?: string };
+
+const TEMPLATE_OPTIONS: Completion[] = DIAGRAM_TEMPLATES.map(
+  (template) =>
+    ({
+      label: template.header,
+      name: templateLabel(template),
+      type: "class",
+      detail: t("completion.templateDetail"),
+      apply: `${template.header}\n${template.body}`,
+    }) as NamedCompletion,
+);
 
 function symbolOptions(symbols: MermaidSymbol[]): Completion[] {
   const keywordNames = new Set(KEYWORDS);
@@ -122,12 +133,13 @@ function symbolOptions(symbols: MermaidSymbol[]): Completion[] {
     seen.add(symbol.name);
     options.push({
       label: symbol.name,
+      name: symbol.label,
       type: KIND_TO_COMPLETION[symbol.kind],
       detail: t("completion.symbolDetail", {
-        kind: symbol.kind,
+        kind: symbolKindLabel(symbol.kind),
         line: symbol.line,
       }),
-    });
+    } as NamedCompletion);
   }
 
   return options;
@@ -148,15 +160,17 @@ function buildFrontmatterResult(
       if (partial && !value.toLowerCase().startsWith(partial)) continue;
       options.push({
         label: value,
+        name: configValueLabel(value),
         detail: t("completion.frontmatterValue"),
-      });
+      } as NamedCompletion);
     }
   } else {
     for (const key of keyOptionsFor(frontmatter.parentKey)) {
       options.push({
         label: `${key}:`,
+        name: configKeyLabel(key),
         detail: t("completion.frontmatterKey"),
-      });
+      } as NamedCompletion);
     }
   }
 

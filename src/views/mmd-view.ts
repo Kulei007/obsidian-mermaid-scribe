@@ -18,7 +18,7 @@ import {
   historyKeymap,
   indentWithTab,
 } from "@codemirror/commands";
-import { autocompletion } from "@codemirror/autocomplete";
+import { autocompletion, Completion } from "@codemirror/autocomplete";
 import {
   flowchart,
   foldByIndent,
@@ -277,6 +277,20 @@ export class MmdView extends TextFileView {
           autocompletion({
             override: [createMermaidCompletionSource(() => this.getSymbols())],
             icons: false,
+            addToOptions: [
+              {
+                position: 70,
+                render: (completion) => {
+                  const name = (completion as Completion & { name?: string })
+                    .name;
+                  if (!name) return null;
+                  const span = document.createElement("span");
+                  span.className = "mermaid-scribe-completion-name";
+                  span.textContent = name;
+                  return span;
+                },
+              },
+            ],
           }),
           createColorKeymap(this.plugin, () => true),
           this.symbolHoverTooltip(),

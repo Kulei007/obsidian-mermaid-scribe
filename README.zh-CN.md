@@ -24,7 +24,8 @@ Mermaid Scribe 专注**编辑体验**：渲染交给 Obsidian 内置的 Mermaid 
   块内按键层级补全（`config:` → `theme` / `themeVariables` / …），
   且 `key:` 后立即弹出值候选（`theme:` → `default` / `forest` / `dark` /
   `neutral` / `base`，`look:` → `classic` / `handDrawn`，
-  `layout:` → `dagre` / `elk`）。在块内行上按 `Tab` 会先缩进、再弹出
+  `layout:` → `dagre` / `elk`）。补全项为双行：第一行是插入文本与右侧的
+  友好名称，第二行是类型说明（如 `title:` · 标题 · 配置项）。在块内行上按 `Tab` 会先缩进、再弹出
   键/值候选（方向键 + 回车或鼠标选择）；
   以 `#` 开头的值会被 YAML 当作注释，必须加引号——未加引号时会给出警告。
   注意：mermaid 仅在 `theme: base` 时应用

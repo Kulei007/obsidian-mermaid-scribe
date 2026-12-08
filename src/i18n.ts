@@ -1,5 +1,10 @@
 import { moment } from "obsidian";
 import type { DiagramTemplate } from "./templates";
+import {
+  configKeyName,
+  configValueName,
+  symbolKindName,
+} from "./analysis/config-names";
 
 const EN = {
   "command.insertDiagram": "Insert Mermaid diagram",
@@ -235,4 +240,16 @@ export function t(
 
 export function templateLabel(template: DiagramTemplate): string {
   return getLocale() === "zh-cn" ? template.zhLabel : template.label;
+}
+
+export function configKeyLabel(key: string): string | undefined {
+  return configKeyName(key, getLocale());
+}
+
+export function configValueLabel(value: string): string | undefined {
+  return configValueName(value, getLocale());
+}
+
+export function symbolKindLabel(kind: string): string {
+  return symbolKindName(kind, getLocale());
 }

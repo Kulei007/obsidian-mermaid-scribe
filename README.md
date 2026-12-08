@@ -28,7 +28,9 @@ vault.
   keys complete by level (`config:` → `theme` / `themeVariables` / …), and
   value candidates pop up right after `key:` (`theme:` → `default` /
   `forest` / `dark` / `neutral` / `base`, `look:` → `classic` / `handDrawn`,
-  `layout:` → `dagre` / `elk`). Press `Tab` on a line inside the block to
+  `layout:` → `dagre` / `elk`). Completion items show two lines: the inserted
+  text with its friendly name on the right, and the item type underneath
+  (e.g. `title:` · 标题 · 配置项). Press `Tab` on a line inside the block to
   indent and open the key/value candidates (arrow keys + Enter or mouse).
   Values starting with `#` are treated as YAML comments, so they need
   quotes — the editor warns when they are missing.

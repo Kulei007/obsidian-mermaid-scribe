@@ -94,7 +94,6 @@
 .mermaid-scribe-suggest-row {
   display: flex;
   align-items: baseline;
-  justify-content: space-between;
   gap: 12px;
   width: 100%;
   min-width: 240px;
@@ -104,8 +103,14 @@
   color: var(--text-normal);
 }
 
-.mermaid-scribe-suggest-detail {
+.mermaid-scribe-suggest-name {
   margin-left: auto;
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+}
+
+.mermaid-scribe-suggest-type {
+  margin-top: 1px;
   color: var(--text-muted);
   font-size: var(--font-ui-smaller);
 }
@@ -132,6 +137,7 @@
 .mermaid-scribe-editor .cm-tooltip-autocomplete ul li {
   display: flex;
   align-items: baseline;
+  flex-wrap: wrap;
   width: 100%;
   padding: 4px 8px;
   border-radius: var(--radius-s, 4px);
@@ -152,9 +158,18 @@
   text-decoration: none;
 }
 
-.mermaid-scribe-editor .cm-tooltip-autocomplete .cm-completionDetail {
+.mermaid-scribe-editor .cm-tooltip-autocomplete .mermaid-scribe-completion-name {
   margin-left: auto;
   padding-left: 12px;
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+}
+
+.mermaid-scribe-editor .cm-tooltip-autocomplete .cm-completionDetail {
+  flex-basis: 100%;
+  margin-left: 0;
+  padding-left: 0;
+  margin-top: 1px;
   color: var(--text-muted);
   font-size: var(--font-ui-smaller);
   font-style: normal;
@@ -308,6 +323,10 @@
 .mermaid-scribe-fm-item:hover,
 .mermaid-scribe-fm-item.is-active {
   background: var(--background-modifier-hover);
+}
+
+.mermaid-scribe-fm-item .mermaid-scribe-suggest-row {
+  min-width: 200px;
 }
 
 /* Fenced mermaid token colors in Markdown editors. */

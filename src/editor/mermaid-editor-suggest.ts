@@ -7,7 +7,6 @@ import {
   TFile,
 } from "obsidian";
 import { DIAGRAM_TEMPLATES } from "../templates";
-import { t, templateLabel } from "../i18n";
 import { extractSymbols, MermaidSymbol } from "../analysis/symbols";
 import {
   canonicalQuotePrefix,
@@ -23,11 +22,18 @@ import {
   keyOptionsFor,
   valueOptionsFor,
 } from "../analysis/frontmatter";
+import {
+  configKeyLabel,
+  configValueLabel,
+  symbolKindLabel,
+  t,
+  templateLabel,
+} from "../i18n";
 import type MermaidScribePlugin from "../main";
 
 export interface MermaidSuggestion {
   label: string;
-  display: string;
+  name?: string;
   detail?: string;
   apply?: string;
   matchText: string;
@@ -160,7 +166,7 @@ export class MermaidEditorSuggest extends EditorSuggest<MermaidSuggestion> {
           .filter((value) => !partial || value.toLowerCase().startsWith(partial))
           .map((value) => ({
             label: value,
-            display: value,
+            name: configValueLabel(value),
             detail: t("completion.frontmatterValue"),
             matchText: value.toLowerCase(),
             priority: 10,
@@ -171,7 +177,7 @@ export class MermaidEditorSuggest extends EditorSuggest<MermaidSuggestion> {
         .filter((key) => !partial || key.toLowerCase().startsWith(partial))
         .map((key, index) => ({
           label: `${key}:`,
-          display: `${key}:`,
+          name: configKeyLabel(key),
           detail: t("completion.frontmatterKey"),
           matchText: key.toLowerCase(),
           priority: 10,
@@ -186,7 +192,7 @@ export class MermaidEditorSuggest extends EditorSuggest<MermaidSuggestion> {
       return [
         {
           label: "---",
-          display: t("completion.frontmatterSnippet"),
+          detail: t("completion.frontmatterSnippet"),
           apply: FRONTMATTER_SNIPPET,
           matchText: "---",
           priority: 0,
@@ -209,7 +215,7 @@ export class MermaidEditorSuggest extends EditorSuggest<MermaidSuggestion> {
         const label = templateLabel(template);
         candidates.push({
           label: template.header,
-          display: `${label} (${template.header})`,
+          name: label,
           detail: t("completion.templateDetail"),
           apply: `${template.header}\n${template.body}`,
           matchText: `${label} ${template.label} ${template.header}`.toLowerCase(),
@@ -232,9 +238,9 @@ export class MermaidEditorSuggest extends EditorSuggest<MermaidSuggestion> {
       seen.add(symbol.name);
       candidates.push({
         label: symbol.name,
-        display: symbol.name,
+        name: symbol.label,
         detail: t("completion.symbolDetail", {
-          kind: symbol.kind,
+          kind: symbolKindLabel(symbol.kind),
           line: symbol.line,
         }),
         matchText: symbol.name.toLowerCase(),
@@ -246,7 +252,6 @@ export class MermaidEditorSuggest extends EditorSuggest<MermaidSuggestion> {
     KEYWORDS.forEach((keyword, index) => {
       candidates.push({
         label: keyword,
-        display: keyword,
         detail: t("completion.keywordDetail"),
         matchText: keyword.toLowerCase(),
         priority: 50,
@@ -280,9 +285,12 @@ export class MermaidEditorSuggest extends EditorSuggest<MermaidSuggestion> {
   override renderSuggestion(value: MermaidSuggestion, el: HTMLElement): void {
     el.addClass("mermaid-scribe-suggest");
     const row = el.createDiv({ cls: "mermaid-scribe-suggest-row" });
-    row.createSpan({ cls: "mermaid-scribe-suggest-label", text: value.display });
+    row.createSpan({ cls: "mermaid-scribe-suggest-label", text: value.label });
+    if (value.name) {
+      row.createSpan({ cls: "mermaid-scribe-suggest-name", text: value.name });
+    }
     if (value.detail) {
-      row.createSpan({ cls: "mermaid-scribe-suggest-detail", text: value.detail });
+      el.createDiv({ cls: "mermaid-scribe-suggest-type", text: value.detail });
     }
   }
 
