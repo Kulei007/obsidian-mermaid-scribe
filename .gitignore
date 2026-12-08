@@ -1,0 +1,20 @@
+# Dependencies
+node_modules/
+
+# Build output
+main.js
+*.map
+
+# Obsidian local settings
+data.json
+.obsidian/
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Logs / local env
+*.log
+.env

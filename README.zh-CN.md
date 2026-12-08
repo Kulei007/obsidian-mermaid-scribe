@@ -1,0 +1,92 @@
+# Mermaid Scribe
+
+[English](README.md)
+
+一个 Obsidian 插件：把 `.mmd` / `.mermaid` 文件变成带实时分栏预览的编辑器，
+并增强 Markdown 笔记里 `` ```mermaid `` 代码块的高亮、补全与语法诊断。
+
+Mermaid Scribe 专注**编辑体验**：渲染交给 Obsidian 内置的 Mermaid 渲染器，
+预览效果与其他笔记中的 mermaid 完全一致。
+
+## 功能
+
+- **`.mmd` / `.mermaid` 分栏编辑** —— CodeMirror 6 编辑器，带行号、折叠、
+  撤销历史与实时预览（默认 250ms 防抖）。
+- **图类型工具栏** —— 工具栏切换图类型；语法高亮随首行自动切换。
+- **Markdown 内高亮** —— 普通笔记中的 `` ```mermaid `` 代码块支持
+  注释、字符串、箭头、关键字着色。
+- **补全** —— 图类型模板、关键字与箭头补全，仅在 Mermaid 代码块内生效，
+  不影响 Obsidian 自带补全。
+- **语法诊断** —— 利用 Obsidian 内置的 Mermaid 解析器，在出错行显示
+  红色波浪线与错误信息（`.mmd` 与 Markdown 代码块均支持）。
+- **命令**
+  - `Insert Mermaid diagram`：选择图类型并插入模板。
+  - `New Mermaid file`：在当前笔记旁新建 `.mmd` 文件。
+  - `Change Mermaid diagram type at cursor`：更改光标处代码块的图类型。
+
+当前版本暂不提供代码格式化。
+
+## 安装
+
+### 手动安装
+
+1. 下载或构建 `main.js`、`manifest.json`、`styles.css` 三个文件。
+2. 放入 `<Vault>/.obsidian/plugins/mermaid-scribe/`。
+3. 在「设置 → 第三方插件」中启用 **Mermaid Scribe**。
+
+### BRAT 安装
+
+在 [BRAT](https://github.com/TfTHacker/obsidian42-brat) 中添加仓库：
+`Kulei007/obsidian-mermaid-scribe`，然后在 BRAT 选择版本安装
+（预发布版本亦可选择）。
+
+## 设置
+
+| 设置项 | 默认值 | 说明 |
+|---|---|---|
+| 接管 `.mmd` / `.mermaid` 文件 | 开 | 用分栏编辑器打开这些文件；如由其他插件接管可关闭 |
+| 预览防抖 | 250ms | 停止输入后延迟多久重新渲染预览 |
+| 默认图类型 | `flowchart TD` | 新建文件与插入弹窗的默认选项 |
+| Markdown 内高亮 | 开 | 控制笔记中 mermaid 代码块高亮 |
+| Markdown 内补全 | 开 | 控制笔记中 mermaid 代码块补全 |
+| 语法诊断 | — | 显示 Obsidian 内置 Mermaid 解析器是否可用 |
+
+## 兼容性
+
+- 渲染复用 Obsidian 内置 Mermaid，不打包 Mermaid 副本，
+  预览效果与主题跟随 Obsidian 自身渲染。
+- 如同时安装接管 `.mmd` 的其他插件（例如 *Mermaid View*），
+  请只让其中一个插件接管；在本插件关闭接管并 Reload 后，
+  扩展名会交还其他插件。
+- 语法诊断依赖 Obsidian 向插件暴露的 `window.mermaid`。若未来版本移除该接口，
+  诊断会自动降级为仅显示预览错误。
+
+## 致谢与第三方许可
+
+- [codemirror-lang-mermaid](https://github.com/inspirnathan/codemirror-lang-mermaid)
+  （MIT，© Nathan Vaughn）—— `.mmd` 编辑器的 Mermaid 语言支持，
+  已打包进 `main.js`。
+- [CodeMirror 6](https://codemirror.net/)（MIT）—— 编辑器框架，
+  由 Obsidian 运行时提供（未打包）。
+- [Mermaid](https://mermaid.js.org/)（MIT）—— 渲染与解析，
+  由 Obsidian 运行时提供（未打包）。
+- [Obsidian Sample Plugin](https://github.com/obsidianmd/obsidian-sample-plugin)
+  （ISC，© Dynalist Inc.）—— 本项目构建脚手架的来源。
+
+完整许可文本见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+
+## 开发
+
+```bash
+npm install
+npm run dev        # 监听构建
+npm run build      # 类型检查 + 生产构建（main.js）
+npm run typecheck
+```
+
+CodeMirror 6 相关包由 Obsidian 运行时提供（esbuild external），
+仅 `codemirror-lang-mermaid` 会被打包。
+
+## 许可证
+
+[MIT](LICENSE)

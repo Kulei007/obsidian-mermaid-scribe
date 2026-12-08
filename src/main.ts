@@ -1,0 +1,263 @@
+import { Editor, Notice, Plugin, normalizePath } from "obsidian";
+import { MmdView, VIEW_TYPE_MMD } from "./views/mmd-view";
+import { DiagramTypeModal } from "./modals/diagram-type-modal";
+import {
+  buildMermaidBlock,
+  DiagramTemplate,
+  DIAGRAM_TEMPLATES,
+  findTemplateByHeader,
+} from "./templates";
+import { mdMermaidSupport } from "./editor/md-mermaid";
+import {
+  canonicalQuotePrefix,
+  scanMermaidFences,
+  stripQuotePrefix,
+} from "./editor/mermaid-fence";
+import {
+  DEFAULT_SETTINGS,
+  MermaidScribeSettingTab,
+  MermaidScribeSettings,
+} from "./settings";
+
+const MMD_EXTENSIONS = ["mmd", "mermaid"];
+
+interface ViewRegistryLike {
+  unregisterExtensions?: (extensions: string[]) => void;
+}
+
+interface PluginManagerLike {
+  disablePlugin?: (id: string) => Promise<void>;
+  enablePlugin?: (id: string) => Promise<void>;
+}
+
+export default class MermaidScribePlugin extends Plugin {
+  settings: MermaidScribeSettings = { ...DEFAULT_SETTINGS };
+  private extensionsRegistered = false;
+
+  get isTakingOverMmdExtensions(): boolean {
+    return this.extensionsRegistered;
+  }
+
+  async onload(): Promise<void> {
+    await this.loadSettings();
+
+    this.registerView(VIEW_TYPE_MMD, (leaf) => new MmdView(leaf, this));
+    if (this.settings.takeOverMmdExtensions) {
+      this.registerMmdExtensions();
+    }
+
+    this.addSettingTab(new MermaidScribeSettingTab(this.app, this));
+
+    // Markdown editor enhancements are scoped to ```mermaid fences only.
+    this.registerEditorExtension(mdMermaidSupport(() => this.settings));
+
+    this.addCommand({
+      id: "insert-mermaid-diagram",
+      name: "Insert Mermaid diagram",
+      editorCallback: (editor) => this.insertDiagram(editor),
+    });
+
+    this.addCommand({
+      id: "new-mermaid-file",
+      name: "New Mermaid file",
+      callback: () => void this.createMermaidFile(),
+    });
+
+    this.addCommand({
+      id: "change-mermaid-type",
+      name: "Change Mermaid diagram type at cursor",
+      editorCallback: (editor) => this.changeType(editor),
+    });
+
+    this.addRibbonIcon("git-branch", "New Mermaid diagram", () => {
+      void this.createMermaidFile();
+    });
+  }
+
+  onunload(): void {
+    this.app.workspace.detachLeavesOfType(VIEW_TYPE_MMD);
+  }
+
+  async loadSettings(): Promise<void> {
+    const data = (await this.loadData()) as Partial<MermaidScribeSettings> | null;
+    this.settings = Object.assign({}, DEFAULT_SETTINGS, data ?? {});
+  }
+
+  async saveSettings(): Promise<void> {
+    await this.saveData(this.settings);
+  }
+
+  async updateTakeOverMmdExtensions(value: boolean): Promise<void> {
+    this.settings.takeOverMmdExtensions = value;
+    await this.saveSettings();
+    this.applyTakeOverMmdExtensions(value);
+  }
+
+  async reloadPlugin(): Promise<void> {
+    const manager = (this.app as unknown as { plugins?: PluginManagerLike }).plugins;
+    if (!manager?.disablePlugin || !manager?.enablePlugin) {
+      new Notice(
+        "Reload Mermaid Scribe from Settings → Community plugins, or restart Obsidian.",
+      );
+      return;
+    }
+
+    try {
+      await manager.disablePlugin(this.manifest.id);
+      await manager.enablePlugin(this.manifest.id);
+    } catch (error) {
+      console.error("Mermaid Scribe: failed to reload the plugin", error);
+      new Notice(
+        "Could not reload automatically. Reload it from Settings → Community plugins.",
+      );
+    }
+  }
+
+  private registerMmdExtensions(): void {
+    if (this.extensionsRegistered) return;
+    this.registerExtensions(MMD_EXTENSIONS, VIEW_TYPE_MMD);
+    this.extensionsRegistered = true;
+  }
+
+  private applyTakeOverMmdExtensions(enabled: boolean): void {
+    if (enabled) {
+      if (this.extensionsRegistered) return;
+      this.registerMmdExtensions();
+      new Notice("Mermaid Scribe now handles .mmd and .mermaid files.");
+      return;
+    }
+
+    if (!this.extensionsRegistered) return;
+
+    const registry = (this.app as unknown as { viewRegistry?: ViewRegistryLike })
+      .viewRegistry;
+    if (!registry?.unregisterExtensions) {
+      new Notice(
+        "This Obsidian version cannot release extensions at runtime. Reload Mermaid Scribe to apply the setting.",
+      );
+      return;
+    }
+
+    try {
+      registry.unregisterExtensions(MMD_EXTENSIONS);
+      this.extensionsRegistered = false;
+      new Notice("Mermaid Scribe released .mmd and .mermaid files.");
+    } catch (error) {
+      console.error("Mermaid Scribe: failed to unregister extensions", error);
+      new Notice(
+        "Could not release the extensions. Reload Mermaid Scribe to apply the setting.",
+      );
+    }
+  }
+
+  private getDefaultTemplate(): DiagramTemplate {
+    return (
+      findTemplateByHeader(this.settings.defaultDiagramType) ??
+      DIAGRAM_TEMPLATES[0]
+    );
+  }
+
+  private insertDiagram(editor: Editor): void {
+    new DiagramTypeModal(
+      this.app,
+      (template) => {
+        editor.replaceSelection(buildMermaidBlock(template));
+      },
+      this.settings.defaultDiagramType,
+    ).open();
+  }
+
+  private async createMermaidFile(): Promise<void> {
+    const activeFile = this.app.workspace.getActiveFile();
+    const parentPath = activeFile?.parent?.path;
+    const folder = parentPath && parentPath !== "/" ? parentPath : "";
+    const base = "Untitled Mermaid";
+
+    let path = normalizePath(folder ? `${folder}/${base}.mmd` : `${base}.mmd`);
+    let index = 1;
+    while (this.app.vault.getAbstractFileByPath(path)) {
+      const name = `${base} ${index}.mmd`;
+      path = normalizePath(folder ? `${folder}/${name}` : name);
+      index++;
+    }
+
+    const template = this.getDefaultTemplate();
+    const content = [template.header, ...template.body.split("\n")].join("\n");
+
+    const file = await this.app.vault.create(path, content);
+    await this.app.workspace.getLeaf(true).openFile(file);
+  }
+
+  private getEditorLines(editor: Editor): string[] {
+    return Array.from({ length: editor.lineCount() }, (_, index) =>
+      editor.getLine(index),
+    );
+  }
+
+  private changeType(editor: Editor): void {
+    const lines = this.getEditorLines(editor);
+    const cursorLine = editor.getCursor().line;
+    const fence = scanMermaidFences(lines).find(
+      (item) => cursorLine >= item.startLine && cursorLine <= item.endLine,
+    );
+
+    if (!fence) {
+      new DiagramTypeModal(
+        this.app,
+        (template) => {
+          editor.replaceSelection(buildMermaidBlock(template));
+        },
+        this.settings.defaultDiagramType,
+      ).open();
+      return;
+    }
+
+    if (fence.contentStartLine > fence.contentEndLine) {
+      const quotePrefix = canonicalQuotePrefix(fence.quoteDepth);
+      new DiagramTypeModal(
+        this.app,
+        (template) => {
+          const block = [template.header, ...template.body.split("\n")]
+            .map((line) =>
+              line.length > 0 ? `${quotePrefix}${line}` : quotePrefix.trimEnd(),
+            )
+            .join("\n");
+          editor.replaceRange(`${block}\n`, {
+            line: fence.contentStartLine,
+            ch: 0,
+          });
+        },
+        this.settings.defaultDiagramType,
+      ).open();
+      return;
+    }
+
+    const headerLine = lines[fence.contentStartLine] ?? "";
+    const { prefix, rest } = stripQuotePrefix(headerLine, fence.quoteDepth);
+    const indent = rest.match(/^[ \t]*/)?.[0] ?? "";
+    const headerStart = prefix.length + indent.length;
+
+    new DiagramTypeModal(
+      this.app,
+      (template) => {
+        if (!findTemplateByHeader(rest)) {
+          new Notice(
+            "First line is not a recognized header; inserting a new header.",
+          );
+          editor.replaceRange(`${prefix}${template.header}\n`, {
+            line: fence.contentStartLine,
+            ch: 0,
+          });
+          return;
+        }
+
+        editor.replaceRange(
+          template.header,
+          { line: fence.contentStartLine, ch: headerStart },
+          { line: fence.contentStartLine, ch: headerLine.length },
+        );
+      },
+      this.settings.defaultDiagramType,
+    ).open();
+  }
+}

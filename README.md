@@ -1,0 +1,94 @@
+# Mermaid Scribe
+
+[中文说明](README.zh-CN.md)
+
+An Obsidian plugin that turns `.mmd` / `.mermaid` files into a split editor with
+live preview, and upgrades `` ```mermaid `` code blocks in Markdown notes with
+highlighting, completion, formatting and inline diagnostics.
+
+Mermaid Scribe focuses on the **editing experience**: rendering is delegated to
+Obsidian's built-in Mermaid renderer, so previews always match the rest of your
+vault.
+
+## Features
+
+- **Split editor for `.mmd` / `.mermaid` files** — CodeMirror 6 editor with line
+  numbers, folding, undo history and a live preview (250 ms debounce by default).
+- **Diagram type toolbar** — switch the diagram type from the toolbar; syntax
+  highlighting follows the header line.
+- **Syntax highlighting in Markdown** — `` ```mermaid `` fences are highlighted
+  inside regular notes (comments, strings, arrows, keywords).
+- **Completion** — diagram templates, keywords and arrows, scoped to Mermaid
+  fences so Obsidian's own autocomplete is untouched.
+- **Diagnostics** — Mermaid parse errors are underlined at the offending line
+  using the Mermaid library bundled with Obsidian.
+- **Commands**
+  - `Insert Mermaid diagram` — pick a type and insert a template block.
+  - `New Mermaid file` — create an `.mmd` file next to the active note.
+  - `Change Mermaid diagram type at cursor`.
+
+Formatting is not included in this version.
+
+## Installation
+
+### Manual
+
+1. Download or build `main.js`, `manifest.json` and `styles.css`.
+2. Copy them into `<vault>/.obsidian/plugins/mermaid-scribe/`.
+3. Enable **Mermaid Scribe** in **Settings → Community plugins**.
+
+### BRAT
+
+Add `Kulei007/obsidian-mermaid-scribe` in [BRAT](https://github.com/TfTHacker/obsidian42-brat).
+
+## Settings
+
+| Setting | Default | Description |
+|---|---|---|
+| Take over `.mmd` / `.mermaid` files | On | Open these files in the split editor. Turn off if another plugin should own them. |
+| Preview debounce | 250 ms | Delay before the preview re-renders after typing. |
+| Default diagram type | `flowchart TD` | Used for new files and to preselect the insert dialog. |
+| Highlight mermaid blocks in Markdown | On | Toggles fence highlighting in notes. |
+| Complete mermaid blocks in Markdown | On | Toggles fence completion in notes. |
+| Syntax diagnostics | — | Shows whether Obsidian's bundled Mermaid parser is available. |
+
+## Compatibility
+
+- Rendering uses Obsidian's built-in Mermaid; no Mermaid copy is bundled, so
+  previews match Obsidian's own rendering and theme.
+- If another plugin (for example *Mermaid View*) also takes over `.mmd` files,
+  keep the takeover enabled in only one of them. Turning takeover off in this
+  plugin and reloading hands the extensions back.
+- Syntax diagnostics depend on `window.mermaid`, which Obsidian exposes to
+  plugins. If a future Obsidian version removes it, diagnostics degrade to
+  preview error messages only.
+
+## Development
+
+```bash
+npm install
+npm run dev        # watch build
+npm run build      # typecheck + production build (main.js)
+npm run typecheck
+```
+
+CodeMirror 6 packages are treated as runtime externals provided by Obsidian;
+only `codemirror-lang-mermaid` is bundled.
+
+## Acknowledgements
+
+- [codemirror-lang-mermaid](https://github.com/inspirnathan/codemirror-lang-mermaid)
+  (MIT, © Nathan Vaughn) — Mermaid language support for the `.mmd` editor,
+  bundled into `main.js`.
+- [CodeMirror 6](https://codemirror.net/) (MIT) — editor framework, provided by
+  Obsidian at runtime (not bundled).
+- [Mermaid](https://mermaid.js.org/) (MIT) — renderer and parser, provided by
+  Obsidian at runtime (not bundled).
+- [Obsidian Sample Plugin](https://github.com/obsidianmd/obsidian-sample-plugin)
+  (ISC, © Dynalist Inc.) — build scaffold this project started from.
+
+Full license texts are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+## License
+
+[MIT](LICENSE)

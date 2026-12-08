@@ -1,0 +1,91 @@
+.mermaid-scribe-view {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  padding: 0;
+}
+
+.mermaid-scribe-toolbar {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--background-modifier-border);
+}
+
+.mermaid-scribe-toolbar select {
+  max-width: 260px;
+}
+
+.mermaid-scribe-split {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.mermaid-scribe-editor {
+  flex: 1 1 50%;
+  min-width: 0;
+  overflow: hidden;
+  border-right: 1px solid var(--background-modifier-border);
+}
+
+.mermaid-scribe-editor .cm-editor {
+  height: 100%;
+}
+
+.mermaid-scribe-preview {
+  position: relative;
+  flex: 1 1 50%;
+  min-width: 0;
+  overflow: auto;
+  padding: 16px;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+}
+
+.mermaid-scribe-preview svg {
+  max-width: 100%;
+  height: auto;
+}
+
+.mermaid-scribe-preview-loading {
+  opacity: 0.5;
+}
+
+.mermaid-scribe-error {
+  color: var(--text-error);
+  white-space: pre-wrap;
+}
+
+/* Fenced mermaid token colors in Markdown editors. */
+.mm-keyword {
+  color: var(--text-accent);
+  font-weight: 600;
+}
+
+.mm-arrow {
+  color: var(--text-warning);
+}
+
+.mm-string {
+  color: var(--text-success);
+}
+
+.mm-comment {
+  color: var(--text-faint);
+  font-style: italic;
+}
+
+@media (max-width: 720px) {
+  .mermaid-scribe-split {
+    flex-direction: column;
+  }
+
+  .mermaid-scribe-editor {
+    flex: 1 1 50%;
+    border-right: none;
+    border-bottom: 1px solid var(--background-modifier-border);
+  }
+}
