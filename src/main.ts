@@ -10,6 +10,7 @@ import {
 } from "./templates";
 import { mdMermaidSupport } from "./editor/md-mermaid";
 import { MermaidEditorSuggest } from "./editor/mermaid-editor-suggest";
+import { mdColorPickerKeymap } from "./editor/md-color-keymap";
 import {
   canonicalQuotePrefix,
   scanMermaidFences,
@@ -21,6 +22,7 @@ import {
   MermaidScribeSettings,
 } from "./settings";
 import { t } from "./i18n";
+import { detectColorFormat, formatColor } from "./colors";
 import { MermaidEmbed } from "./embeds/mmd-embed";
 
 const MMD_EXTENSIONS = ["mmd", "mermaid"];
@@ -72,6 +74,7 @@ export default class MermaidScribePlugin extends Plugin {
 
     // Markdown editor enhancements are scoped to ```mermaid fences only.
     this.registerEditorExtension(mdMermaidSupport(() => this.settings));
+    this.registerEditorExtension(mdColorPickerKeymap(this));
     this.registerEditorSuggest(new MermaidEditorSuggest(this));
 
     this.registerMmdEmbeds();
@@ -343,18 +346,23 @@ export default class MermaidScribePlugin extends Plugin {
 
   private insertColor(editor: Editor): void {
     const lines = this.getEditorLines(editor);
-    const cursorLine = editor.getCursor().line;
+    const cursor = editor.getCursor();
     const fence = scanMermaidFences(lines).find(
       (item) =>
-        cursorLine >= item.contentStartLine && cursorLine <= item.contentEndLine,
+        cursor.line >= item.contentStartLine &&
+        cursor.line <= item.contentEndLine,
     );
     if (!fence) {
       new Notice(t("notice.colorOutsideFence"));
       return;
     }
 
+    const format = detectColorFormat(
+      editor.getLine(cursor.line).slice(0, cursor.ch),
+    );
+
     new ColorPickerModal(this.app, editor.getSelection(), (hex) => {
-      editor.replaceSelection(hex);
+      editor.replaceSelection(formatColor(hex, format));
     }).open();
   }
 

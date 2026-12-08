@@ -3,10 +3,22 @@ import {
   CompletionContext,
   CompletionResult,
 } from "@codemirror/autocomplete";
+import type { EditorView } from "@codemirror/view";
 import { DIAGRAM_TEMPLATES } from "../templates";
 import { t, templateLabel } from "../i18n";
-import { PRESET_COLORS } from "../colors";
+import {
+  ColorFormat,
+  formatColor,
+  formatColorComponents,
+  PRESET_COLORS,
+} from "../colors";
 import type { MermaidSymbol, SymbolKind } from "../analysis/symbols";
+
+export type OpenColorPicker = (
+  view: EditorView,
+  from: number,
+  to: number,
+) => void;
 
 export const KEYWORDS = [
   "flowchart",
@@ -129,17 +141,54 @@ function symbolOptions(symbols: MermaidSymbol[]): Completion[] {
 export function completeMermaid(
   context: CompletionContext,
   symbols: MermaidSymbol[] = [],
+  openColorPicker?: OpenColorPicker,
 ): CompletionResult | null {
-  // `#` starts a hex color: offer the preset swatches instead of keywords.
+  // Inside `rgb(` / `rgba(` (e.g. sequence diagram `rect rgb(...)`) the CSS
+  // function form is required; offer swatches that insert the components.
+  const rgbMatch = context.matchBefore(/rgba?\(\s*$/i);
+  if (rgbMatch) {
+    const format: ColorFormat = /rgba\(/i.test(rgbMatch.text) ? "rgba" : "rgb";
+    const options: Completion[] = PRESET_COLORS.map(
+      (hex) =>
+        ({
+          label: hex,
+          detail: formatColor(hex, format),
+          apply: formatColorComponents(hex, format),
+          color: hex,
+        }) as Completion,
+    );
+    return {
+      from: rgbMatch.to,
+      options,
+      validFor: /^[0-9, .]*$/,
+    };
+  }
+
+  // `#` starts a hex color: offer the draw.io quick-style swatches instead of
+  // keywords, plus an entry that opens the full color picker.
   const colorMatch = context.matchBefore(/#[0-9a-fA-F]{0,6}$/);
   if (colorMatch) {
     const query = colorMatch.text.toLowerCase();
     const options: Completion[] = PRESET_COLORS.filter((hex) =>
       hex.startsWith(query),
-    ).map((hex) => ({
-      label: hex,
-      apply: hex,
-    }));
+    ).map(
+      (hex) =>
+        ({
+          label: hex,
+          detail: t("completion.colorDetail"),
+          apply: hex,
+          color: hex,
+        }) as Completion,
+    );
+
+    if (openColorPicker) {
+      options.push({
+        label: t("color.pickFromHash"),
+        detail: t("completion.colorDetail"),
+        apply: (view, _completion, from, to) => openColorPicker(view, from, to),
+      });
+    }
+
     return {
       from: colorMatch.from,
       options,
@@ -179,7 +228,8 @@ export function mermaidCompletionSource(
 /** Completion source that resolves symbols lazily on each trigger. */
 export function createMermaidCompletionSource(
   getSymbols: () => MermaidSymbol[],
+  openColorPicker?: OpenColorPicker,
 ) {
   return (context: CompletionContext): CompletionResult | null =>
-    completeMermaid(context, getSymbols());
+    completeMermaid(context, getSymbols(), openColorPicker);
 }

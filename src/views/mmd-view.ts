@@ -18,7 +18,7 @@ import {
   historyKeymap,
   indentWithTab,
 } from "@codemirror/commands";
-import { autocompletion } from "@codemirror/autocomplete";
+import { autocompletion, Completion } from "@codemirror/autocomplete";
 import {
   flowchart,
   foldByIndent,
@@ -36,6 +36,7 @@ import { mermaidDocumentLinter } from "../editor/mermaid-diagnostics";
 import { extractSymbols, MermaidSymbol } from "../analysis/symbols";
 import { ConfirmReplaceModal } from "../modals/confirm-replace-modal";
 import { ColorPickerModal } from "../modals/color-picker-modal";
+import { detectColorFormat, formatColor } from "../colors";
 import { t, templateLabel } from "../i18n";
 import type MermaidScribePlugin from "../main";
 
@@ -257,7 +258,26 @@ export class MmdView extends TextFileView {
           syntaxHighlighting(mermaidHighlightStyle),
           foldByIndent(),
           autocompletion({
-            override: [createMermaidCompletionSource(() => this.getSymbols())],
+            override: [
+              createMermaidCompletionSource(
+                () => this.getSymbols(),
+                (view, from, to) => this.openColorPicker(view, from, to),
+              ),
+            ],
+            addToOptions: [
+              {
+                position: 30,
+                render: (completion) => {
+                  const color = (completion as Completion & { color?: string })
+                    .color;
+                  if (!color) return null;
+                  const dot = document.createElement("span");
+                  dot.className = "mermaid-scribe-color-dot";
+                  dot.style.backgroundColor = color;
+                  return dot;
+                },
+              },
+            ],
           }),
           this.symbolHoverTooltip(),
           mermaidDocumentLinter(),
@@ -534,9 +554,30 @@ export class MmdView extends TextFileView {
 
     const selection = view.state.selection.main;
     const selected = view.state.sliceDoc(selection.from, selection.to);
+    const line = view.state.doc.lineAt(selection.from);
+    const format = detectColorFormat(
+      line.text.slice(0, selection.from - line.from),
+    );
 
     new ColorPickerModal(this.app, selected, (hex) => {
-      view.dispatch(view.state.replaceSelection(hex), { scrollIntoView: true });
+      view.dispatch(view.state.replaceSelection(formatColor(hex, format)), {
+        scrollIntoView: true,
+      });
+      view.focus();
+    }).open();
+  }
+
+  private openColorPicker(view: EditorView, from: number, to: number): void {
+    const initial = view.state.sliceDoc(from, to).replace(/^#/, "");
+    const line = view.state.doc.lineAt(from);
+    const format = detectColorFormat(line.text.slice(0, from - line.from));
+
+    new ColorPickerModal(this.app, initial, (hex) => {
+      const insert = formatColor(hex, format);
+      view.dispatch({
+        changes: { from, to, insert },
+        selection: { anchor: from + insert.length },
+      });
       view.focus();
     }).open();
   }
