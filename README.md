@@ -24,15 +24,15 @@ vault.
 - **Diagnostics** — Mermaid parse errors are underlined at the offending line
   using the Mermaid library bundled with Obsidian.
 - **Export** — save the current diagram as SVG or 2x PNG next to the source file.
-- **Color picker** — type `#` inside mermaid blocks: a small swatch menu
-  (draw.io quick styles) appears with buttons for the full picker and for
-  typing a literal `#`. Typing `rgb(` / `rgba(` pops swatches that insert the
-  numeric components and close the parenthesis. Insertion is format-aware: on
-  `rect` lines or inside `rgb(` / `rgba(` the picker writes
-  `rgb(r, g, b)` / `rgba(r, g, b, 1)`; elsewhere it writes hex. The picker
-  accepts hex, `rgb()` / `rgba()` or bare components, and offers draw.io quick
-  styles plus the standard 40-color palette. Also available from the `.mmd`
-  toolbar and the `Insert Mermaid color` command.
+- **Color picker** — type `#` inside mermaid blocks (notes or `.mmd`) to open
+  the same swatch menu: draw.io quick styles, "More colors…" for the full
+  picker, and "Type # manually". Typing `(` right after `rgb` / `rgba` inserts
+  the parenthesis and opens the same menu for the numeric components (the
+  closing `)` is added automatically). Insertion is format-aware: on `rect`
+  lines or inside `rgb(` / `rgba(` it writes `rgb(r, g, b)` /
+  `rgba(r, g, b, 1)`; elsewhere hex. The picker accepts hex, `rgb()` /
+  `rgba()` or bare components. Also available from the `.mmd` toolbar and
+  the `Insert Mermaid color` command.
 - **Embeds** — `![[diagram.mmd]]` renders in Live Preview and reading view,
   and refreshes automatically when the diagram file changes.
 - **Localized settings** — the settings UI follows Obsidian's language

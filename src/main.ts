@@ -10,7 +10,7 @@ import {
 } from "./templates";
 import { mdMermaidSupport } from "./editor/md-mermaid";
 import { MermaidEditorSuggest } from "./editor/mermaid-editor-suggest";
-import { mdColorPickerKeymap } from "./editor/md-color-keymap";
+import { mdColorKeymap } from "./editor/color-keymap";
 import {
   canonicalQuotePrefix,
   scanMermaidFences,
@@ -74,7 +74,7 @@ export default class MermaidScribePlugin extends Plugin {
 
     // Markdown editor enhancements are scoped to ```mermaid fences only.
     this.registerEditorExtension(mdMermaidSupport(() => this.settings));
-    this.registerEditorExtension(mdColorPickerKeymap(this));
+    this.registerEditorExtension(mdColorKeymap(this));
     this.registerEditorSuggest(new MermaidEditorSuggest(this));
 
     this.registerMmdEmbeds();

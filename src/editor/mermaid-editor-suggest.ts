@@ -16,12 +16,6 @@ import {
   stripQuotePrefix,
 } from "./mermaid-fence";
 import { KEYWORDS } from "./mermaid-completion";
-import {
-  ColorFormat,
-  formatColorComponents,
-  PRESET_COLORS,
-} from "../colors";
-import { ColorPickerModal } from "../modals/color-picker-modal";
 import type MermaidScribePlugin from "../main";
 
 export interface MermaidSuggestion {
@@ -32,8 +26,6 @@ export interface MermaidSuggestion {
   matchText: string;
   priority: number;
   order: number;
-  kind?: "color" | "color-picker";
-  color?: string;
 }
 
 const TRIGGER_WORD_RE = /([A-Za-z_][\w-]*)$/;
@@ -79,16 +71,6 @@ export class MermaidEditorSuggest extends EditorSuggest<MermaidSuggestion> {
     if (before.trimStart().startsWith("%%")) return null;
     if (!this.findEnclosingFence(editor, file, cursor.line)) return null;
 
-    // Right after `rgb(` / `rgba(`: offer draw.io swatches whose components
-    // are inserted in place (sequence diagram `rect rgb(...)`).
-    if (/(?:^|[^\w])rgba?\(\s*$/i.test(before)) {
-      return {
-        start: { line: cursor.line, ch: cursor.ch },
-        end: cursor,
-        query: "",
-      };
-    }
-
     // Skip label/string areas where word completion is noise.
     // Note: `{` is intentionally not checked because ER crow's-foot notation
     // (e.g. `||--o{`) contains an unmatched brace.
@@ -110,18 +92,6 @@ export class MermaidEditorSuggest extends EditorSuggest<MermaidSuggestion> {
   }
 
   override getSuggestions(context: EditorSuggestContext): MermaidSuggestion[] {
-    if (context.query === "") {
-      const lineText = context.editor.getLine(context.start.line);
-      const before = lineText.slice(0, context.start.ch);
-      const rgbMatch = /(?:^|[^\w])(rgba?)\(\s*$/i.exec(before);
-      if (rgbMatch) {
-        return this.getRgbSuggestions(
-          /^rgba$/i.test(rgbMatch[1]) ? "rgba" : "rgb",
-        );
-      }
-      return [];
-    }
-
     const query = context.query.toLowerCase();
     const lineText = context.editor.getLine(context.start.line);
     const before = lineText
@@ -206,15 +176,6 @@ export class MermaidEditorSuggest extends EditorSuggest<MermaidSuggestion> {
 
   override renderSuggestion(value: MermaidSuggestion, el: HTMLElement): void {
     el.addClass("mermaid-scribe-suggest");
-
-    if (value.kind === "color" && value.color) {
-      const row = el.createDiv({ cls: "mermaid-scribe-suggest-color" });
-      const dot = row.createEl("span", { cls: "mermaid-scribe-color-dot" });
-      dot.style.backgroundColor = value.color;
-      row.createEl("span", { text: value.display });
-      return;
-    }
-
     el.createDiv({ cls: "mermaid-scribe-suggest-title", text: value.display });
     if (value.detail) {
       el.createDiv({ cls: "mermaid-scribe-suggest-detail", text: value.detail });
@@ -227,37 +188,6 @@ export class MermaidEditorSuggest extends EditorSuggest<MermaidSuggestion> {
   ): void {
     const context = this.context;
     if (!context) return;
-
-    if (value.kind === "color" || value.kind === "color-picker") {
-      const insertWithParen = (components: string) => {
-        const endLineText = context.editor.getLine(context.end.line);
-        const nextChar = endLineText.charAt(context.end.ch);
-        const insert = nextChar === ")" ? components : `${components})`;
-        context.editor.replaceRange(insert, context.start, context.end);
-        if (nextChar === ")") {
-          context.editor.setCursor({
-            line: context.end.line,
-            ch: context.end.ch + 1,
-          });
-        }
-      };
-
-      if (value.kind === "color") {
-        insertWithParen(value.apply ?? value.display);
-        return;
-      }
-
-      const lineText = context.editor.getLine(context.start.line);
-      const before = lineText.slice(0, context.start.ch);
-      const rgbMatch = /(?:^|[^\w])(rgba?)\(\s*$/i.exec(before);
-      const format: ColorFormat =
-        rgbMatch && /^rgba$/i.test(rgbMatch[1]) ? "rgba" : "rgb";
-
-      new ColorPickerModal(this.plugin.app, "", (hex, alpha) => {
-        insertWithParen(formatColorComponents(hex, format, alpha ?? 1));
-      }).open();
-      return;
-    }
 
     let insert = value.apply ?? value.label;
 
@@ -280,34 +210,6 @@ export class MermaidEditorSuggest extends EditorSuggest<MermaidSuggestion> {
     }
 
     context.editor.replaceRange(insert, context.start, context.end);
-  }
-
-  private getRgbSuggestions(format: ColorFormat): MermaidSuggestion[] {
-    const options = PRESET_COLORS.map(
-      (hex, index): MermaidSuggestion => ({
-        label: hex,
-        display: formatColorComponents(hex, format),
-        detail: t("completion.colorDetail"),
-        apply: formatColorComponents(hex, format),
-        kind: "color",
-        color: hex,
-        matchText: hex,
-        priority: 10,
-        order: index,
-      }),
-    );
-
-    options.push({
-      label: t("color.pickFromHash"),
-      display: t("color.moreColors"),
-      detail: t("completion.colorDetail"),
-      kind: "color-picker",
-      matchText: "",
-      priority: 50,
-      order: 999,
-    });
-
-    return options.slice(0, this.limit);
   }
 
   private getFences(editor: Editor, file: TFile | null): FenceLines[] {
