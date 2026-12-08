@@ -1,5 +1,6 @@
 import { App, FuzzySuggestModal } from "obsidian";
 import { DiagramTemplate, DIAGRAM_TEMPLATES } from "../templates";
+import { t, templateLabel } from "../i18n";
 
 export class DiagramTypeModal extends FuzzySuggestModal<DiagramTemplate> {
   constructor(
@@ -8,7 +9,7 @@ export class DiagramTypeModal extends FuzzySuggestModal<DiagramTemplate> {
     private readonly defaultHeader?: string,
   ) {
     super(app);
-    this.setPlaceholder("Select a Mermaid diagram type...");
+    this.setPlaceholder(t("modal.typePlaceholder"));
   }
 
   getItems(): DiagramTemplate[] {
@@ -23,7 +24,7 @@ export class DiagramTypeModal extends FuzzySuggestModal<DiagramTemplate> {
   }
 
   getItemText(item: DiagramTemplate): string {
-    return `${item.label}  (${item.header})`;
+    return `${templateLabel(item)}  (${item.header})`;
   }
 
   onChooseItem(item: DiagramTemplate): void {

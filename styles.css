@@ -59,6 +59,33 @@
   white-space: pre-wrap;
 }
 
+.mermaid-scribe-embed {
+  margin: 0.5em 0;
+}
+
+.mermaid-scribe-embed-content svg {
+  max-width: 100%;
+  height: auto;
+}
+
+.mermaid-scribe-embed-empty {
+  color: var(--text-muted);
+}
+
+.mermaid-scribe-hover {
+  padding: 6px 10px;
+  font-size: var(--font-ui-smaller);
+}
+
+.mermaid-scribe-hover-title {
+  font-weight: 600;
+  margin-bottom: 2px;
+}
+
+.mermaid-scribe-hover-label {
+  color: var(--text-muted);
+}
+
 /* Fenced mermaid token colors in Markdown editors. */
 .mm-keyword {
   color: var(--text-accent);

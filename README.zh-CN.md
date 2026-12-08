@@ -12,13 +12,17 @@ Mermaid Scribe 专注**编辑体验**：渲染交给 Obsidian 内置的 Mermaid 
 
 - **`.mmd` / `.mermaid` 分栏编辑** —— CodeMirror 6 编辑器，带行号、折叠、
   撤销历史与实时预览（默认 250ms 防抖）。
-- **图类型工具栏** —— 工具栏切换图类型；语法高亮随首行自动切换。
+- **图类型工具栏** —— 工具栏切换图类型时会先弹出确认，确认后用新模板
+  整体替换文档内容。
 - **Markdown 内高亮** —— 普通笔记中的 `` ```mermaid `` 代码块支持
   注释、字符串、箭头、关键字着色。
-- **补全** —— 图类型模板、关键字与箭头补全，仅在 Mermaid 代码块内生效，
-  不影响 Obsidian 自带补全。
+- **补全与悬浮提示** —— 图类型模板、关键字、箭头，以及从当前图解析出的
+  符号（节点、参与者、类、实体、状态）；悬浮符号可查看定义行。
 - **语法诊断** —— 利用 Obsidian 内置的 Mermaid 解析器，在出错行显示
   红色波浪线与错误信息（`.mmd` 与 Markdown 代码块均支持）。
+- **导出** —— 将当前图导出为 SVG 或 2 倍 PNG，保存在源文件旁。
+- **嵌入** —— 笔记中 `![[diagram.mmd]]` 在阅读视图渲染为图。
+- **设置页双语** —— 设置界面跟随 Obsidian 界面语言（简体中文 / English）。
 - **命令**
   - `Insert Mermaid diagram`：选择图类型并插入模板。
   - `New Mermaid file`：在当前笔记旁新建 `.mmd` 文件。
@@ -51,6 +55,8 @@ Mermaid Scribe 专注**编辑体验**：渲染交给 Obsidian 内置的 Mermaid 
 | Markdown 内补全 | 开 | 控制笔记中 mermaid 代码块补全 |
 | 语法诊断 | — | 显示 Obsidian 内置 Mermaid 解析器是否可用 |
 
+设置界面跟随 Obsidian 界面语言（简体中文 / English），随应用语言自动切换。
+
 ## 兼容性
 
 - 渲染复用 Obsidian 内置 Mermaid，不打包 Mermaid 副本，
@@ -58,6 +64,8 @@ Mermaid Scribe 专注**编辑体验**：渲染交给 Obsidian 内置的 Mermaid 
 - 如同时安装接管 `.mmd` 的其他插件（例如 *Mermaid View*），
   请只让其中一个插件接管；在本插件关闭接管并 Reload 后，
   扩展名会交还其他插件。
+- `![[diagram.mmd]]` 嵌入在**阅读视图**渲染；实时预览（Live Preview）中
+  该嵌入保持文件引用形式（Obsidian 对非图片嵌入的原生行为）。
 - 语法诊断依赖 Obsidian 向插件暴露的 `window.mermaid`。若未来版本移除该接口，
   诊断会自动降级为仅显示预览错误。
 

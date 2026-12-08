@@ -14,14 +14,19 @@ vault.
 
 - **Split editor for `.mmd` / `.mermaid` files** — CodeMirror 6 editor with line
   numbers, folding, undo history and a live preview (250 ms debounce by default).
-- **Diagram type toolbar** — switch the diagram type from the toolbar; syntax
-  highlighting follows the header line.
+- **Diagram type toolbar** — switch the diagram type from the toolbar; the whole
+  document is replaced with the new template after a confirmation dialog.
 - **Syntax highlighting in Markdown** — `` ```mermaid `` fences are highlighted
   inside regular notes (comments, strings, arrows, keywords).
-- **Completion** — diagram templates, keywords and arrows, scoped to Mermaid
-  fences so Obsidian's own autocomplete is untouched.
+- **Completion and hover** — diagram templates, keywords and arrows plus symbols
+  parsed from the current diagram (nodes, participants, classes, entities,
+  states); hover a symbol to see where it is defined.
 - **Diagnostics** — Mermaid parse errors are underlined at the offending line
   using the Mermaid library bundled with Obsidian.
+- **Export** — save the current diagram as SVG or 2x PNG next to the source file.
+- **Embeds** — `![[diagram.mmd]]` renders the diagram in reading view.
+- **Localized settings** — the settings UI follows Obsidian's language
+  (English and Simplified Chinese).
 - **Commands**
   - `Insert Mermaid diagram` — pick a type and insert a template block.
   - `New Mermaid file` — create an `.mmd` file next to the active note.
@@ -52,6 +57,9 @@ Add `Kulei007/obsidian-mermaid-scribe` in [BRAT](https://github.com/TfTHacker/ob
 | Complete mermaid blocks in Markdown | On | Toggles fence completion in notes. |
 | Syntax diagnostics | — | Shows whether Obsidian's bundled Mermaid parser is available. |
 
+The settings UI follows Obsidian's interface language (English or Simplified
+Chinese) and switches automatically with the app language.
+
 ## Compatibility
 
 - Rendering uses Obsidian's built-in Mermaid; no Mermaid copy is bundled, so
@@ -59,6 +67,8 @@ Add `Kulei007/obsidian-mermaid-scribe` in [BRAT](https://github.com/TfTHacker/ob
 - If another plugin (for example *Mermaid View*) also takes over `.mmd` files,
   keep the takeover enabled in only one of them. Turning takeover off in this
   plugin and reloading hands the extensions back.
+- `![[diagram.mmd]]` embeds render in **reading view**. In Live Preview the
+  embed stays a file reference (Obsidian's native behavior for non-image files).
 - Syntax diagnostics depend on `window.mermaid`, which Obsidian exposes to
   plugins. If a future Obsidian version removes it, diagnostics degrade to
   preview error messages only.

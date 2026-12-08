@@ -1,4 +1,5 @@
 import { EditorState, Extension } from "@codemirror/state";
+import { CompletionContext, CompletionResult } from "@codemirror/autocomplete";
 import {
   Decoration,
   DecorationSet,
@@ -7,11 +8,13 @@ import {
   ViewUpdate,
 } from "@codemirror/view";
 import {
+  findMermaidFenceAt,
   getCachedMermaidFences,
   isInMermaidContent,
   stripQuotePrefix,
 } from "./mermaid-fence";
-import { mermaidCompletionSource } from "./mermaid-completion";
+import { completeMermaid } from "./mermaid-completion";
+import { extractSymbols } from "../analysis/symbols";
 import { mermaidFenceLinter } from "./mermaid-diagnostics";
 import type { MermaidScribeSettings } from "../settings";
 
@@ -71,10 +74,30 @@ function buildDecorations(view: EditorView): DecorationSet {
   );
 }
 
+function fenceCompletionSource(
+  context: CompletionContext,
+): CompletionResult | null {
+  const fence = findMermaidFenceAt(context.state.doc, context.pos);
+  if (!fence || fence.contentStartLine > fence.contentEndLine) {
+    return completeMermaid(context);
+  }
+
+  const lines: string[] = [];
+  for (
+    let lineNo = fence.contentStartLine + 1;
+    lineNo <= fence.contentEndLine + 1;
+    lineNo++
+  ) {
+    lines.push(stripQuotePrefix(context.state.doc.line(lineNo).text, fence.quoteDepth).rest);
+  }
+
+  return completeMermaid(context, extractSymbols(lines.join("\n")));
+}
+
 /**
  * Editor extension for Markdown notes:
  * - lightweight, fenced-block-only syntax highlighting (visible ranges only)
- * - scoped completion source, so Obsidian's own autocomplete is untouched
+ * - scoped completion source (keywords, arrows, templates and document symbols)
  * - Mermaid parse diagnostics mapped back to fence lines
  */
 export function mdMermaidSupport(
@@ -111,7 +134,7 @@ export function mdMermaidSupport(
     EditorState.languageData.of((state, pos) => {
       if (!getSettings().mdCompletionEnabled) return [];
       return isInMermaidContent(state, pos)
-        ? [{ autocomplete: mermaidCompletionSource }]
+        ? [{ autocomplete: fenceCompletionSource }]
         : [];
     }),
   ];

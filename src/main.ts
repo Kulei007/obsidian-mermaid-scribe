@@ -1,4 +1,4 @@
-import { Editor, Notice, Plugin, normalizePath } from "obsidian";
+import { Editor, MarkdownRenderer, Notice, Plugin, normalizePath } from "obsidian";
 import { MmdView, VIEW_TYPE_MMD } from "./views/mmd-view";
 import { DiagramTypeModal } from "./modals/diagram-type-modal";
 import {
@@ -18,6 +18,7 @@ import {
   MermaidScribeSettingTab,
   MermaidScribeSettings,
 } from "./settings";
+import { t } from "./i18n";
 
 const MMD_EXTENSIONS = ["mmd", "mermaid"];
 
@@ -51,25 +52,27 @@ export default class MermaidScribePlugin extends Plugin {
     // Markdown editor enhancements are scoped to ```mermaid fences only.
     this.registerEditorExtension(mdMermaidSupport(() => this.settings));
 
+    this.registerMmdEmbeds();
+
     this.addCommand({
       id: "insert-mermaid-diagram",
-      name: "Insert Mermaid diagram",
+      name: t("command.insertDiagram"),
       editorCallback: (editor) => this.insertDiagram(editor),
     });
 
     this.addCommand({
       id: "new-mermaid-file",
-      name: "New Mermaid file",
+      name: t("command.newFile"),
       callback: () => void this.createMermaidFile(),
     });
 
     this.addCommand({
       id: "change-mermaid-type",
-      name: "Change Mermaid diagram type at cursor",
+      name: t("command.changeType"),
       editorCallback: (editor) => this.changeType(editor),
     });
 
-    this.addRibbonIcon("git-branch", "New Mermaid diagram", () => {
+    this.addRibbonIcon("git-branch", t("ribbon.newFile"), () => {
       void this.createMermaidFile();
     });
   }
@@ -96,9 +99,7 @@ export default class MermaidScribePlugin extends Plugin {
   async reloadPlugin(): Promise<void> {
     const manager = (this.app as unknown as { plugins?: PluginManagerLike }).plugins;
     if (!manager?.disablePlugin || !manager?.enablePlugin) {
-      new Notice(
-        "Reload Mermaid Scribe from Settings → Community plugins, or restart Obsidian.",
-      );
+      new Notice(t("notice.reloadUnavailable"));
       return;
     }
 
@@ -107,9 +108,7 @@ export default class MermaidScribePlugin extends Plugin {
       await manager.enablePlugin(this.manifest.id);
     } catch (error) {
       console.error("Mermaid Scribe: failed to reload the plugin", error);
-      new Notice(
-        "Could not reload automatically. Reload it from Settings → Community plugins.",
-      );
+      new Notice(t("notice.reloadFailed"));
     }
   }
 
@@ -123,7 +122,7 @@ export default class MermaidScribePlugin extends Plugin {
     if (enabled) {
       if (this.extensionsRegistered) return;
       this.registerMmdExtensions();
-      new Notice("Mermaid Scribe now handles .mmd and .mermaid files.");
+      new Notice(t("notice.takeOverEnabled"));
       return;
     }
 
@@ -132,22 +131,75 @@ export default class MermaidScribePlugin extends Plugin {
     const registry = (this.app as unknown as { viewRegistry?: ViewRegistryLike })
       .viewRegistry;
     if (!registry?.unregisterExtensions) {
-      new Notice(
-        "This Obsidian version cannot release extensions at runtime. Reload Mermaid Scribe to apply the setting.",
-      );
+      new Notice(t("notice.takeOverCannotRelease"));
       return;
     }
 
     try {
       registry.unregisterExtensions(MMD_EXTENSIONS);
       this.extensionsRegistered = false;
-      new Notice("Mermaid Scribe released .mmd and .mermaid files.");
+      new Notice(t("notice.takeOverDisabled"));
     } catch (error) {
       console.error("Mermaid Scribe: failed to unregister extensions", error);
-      new Notice(
-        "Could not release the extensions. Reload Mermaid Scribe to apply the setting.",
-      );
+      new Notice(t("notice.takeOverReleaseFailed"));
     }
+  }
+
+  private registerMmdEmbeds(): void {
+    this.registerMarkdownPostProcessor(async (el, ctx) => {
+      const embeds = Array.from(
+        el.querySelectorAll<HTMLElement>(".internal-embed"),
+      );
+
+      for (const embed of embeds) {
+        const rawSrc = embed.getAttribute("src") ?? "";
+        const linkpath = rawSrc.split("#")[0].split("|")[0].trim();
+        if (!/\.(mmd|mermaid)$/i.test(linkpath)) continue;
+        if (embed.dataset.mermaidScribe === "done") continue;
+        embed.dataset.mermaidScribe = "done";
+
+        embed.empty();
+        embed.addClass("mermaid-scribe-embed");
+        const container = embed.createDiv({ cls: "mermaid-scribe-embed-content" });
+
+        const file = this.app.metadataCache.getFirstLinkpathDest(
+          linkpath,
+          ctx.sourcePath,
+        );
+        if (!file) {
+          container.createDiv({
+            cls: "mermaid-scribe-error",
+            text: t("embed.missing", { path: linkpath }),
+          });
+          continue;
+        }
+
+        try {
+          const data = await this.app.vault.cachedRead(file);
+          if (!data.trim()) {
+            container.createDiv({
+              cls: "mermaid-scribe-embed-empty",
+              text: t("embed.empty"),
+            });
+            continue;
+          }
+          const markdown = ["```mermaid", data.trim(), "```"].join("\n");
+          await MarkdownRenderer.render(
+            this.app,
+            markdown,
+            container,
+            file.path,
+            this,
+          );
+        } catch (error) {
+          container.empty();
+          container.createDiv({
+            cls: "mermaid-scribe-error",
+            text: String(error),
+          });
+        }
+      }
+    });
   }
 
   private getDefaultTemplate(): DiagramTemplate {
@@ -241,9 +293,7 @@ export default class MermaidScribePlugin extends Plugin {
       this.app,
       (template) => {
         if (!findTemplateByHeader(rest)) {
-          new Notice(
-            "First line is not a recognized header; inserting a new header.",
-          );
+          new Notice(t("notice.headerInserted"));
           editor.replaceRange(`${prefix}${template.header}\n`, {
             line: fence.contentStartLine,
             ch: 0,

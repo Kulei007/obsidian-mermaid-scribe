@@ -2,6 +2,7 @@ import { App, PluginSettingTab, Setting } from "obsidian";
 import type MermaidScribePlugin from "./main";
 import { DIAGRAM_TEMPLATES } from "./templates";
 import { isMermaidParserAvailable } from "./editor/mermaid-diagnostics";
+import { t, templateLabel } from "./i18n";
 
 export interface MermaidScribeSettings {
   takeOverMmdExtensions: boolean;
@@ -34,11 +35,8 @@ export class MermaidScribeSettingTab extends PluginSettingTab {
     containerEl.createEl("h2", { text: "Mermaid Scribe" });
 
     new Setting(containerEl)
-      .setName("Take over .mmd and .mermaid files")
-      .setDesc(
-        "Open .mmd and .mermaid files in Mermaid Scribe's split editor. " +
-          "Turn this off if another Mermaid plugin should handle these files.",
-      )
+      .setName(t("settings.takeOver.name"))
+      .setDesc(t("settings.takeOver.desc"))
       .addToggle((toggle) =>
         toggle
           .setValue(this.plugin.settings.takeOverMmdExtensions)
@@ -51,21 +49,19 @@ export class MermaidScribeSettingTab extends PluginSettingTab {
     const active = this.plugin.isTakingOverMmdExtensions;
     const wanted = this.plugin.settings.takeOverMmdExtensions;
     let status = active
-      ? "Mermaid Scribe currently handles .mmd and .mermaid files."
-      : "Mermaid Scribe currently does not handle .mmd or .mermaid files.";
+      ? t("settings.status.active")
+      : t("settings.status.inactive");
     if (active !== wanted) {
-      status += " Reload the plugin to apply the pending change.";
+      status += t("settings.status.reloadHint");
     }
 
     new Setting(containerEl)
-      .setName("Extension status")
+      .setName(t("settings.status.name"))
       .setDesc(status);
 
     new Setting(containerEl)
-      .setName("Preview debounce")
-      .setDesc(
-        "Delay before re-rendering the preview after you stop typing, in milliseconds.",
-      )
+      .setName(t("settings.debounce.name"))
+      .setDesc(t("settings.debounce.desc"))
       .addSlider((slider) =>
         slider
           .setLimits(0, 1000, 50)
@@ -78,15 +74,13 @@ export class MermaidScribeSettingTab extends PluginSettingTab {
       );
 
     new Setting(containerEl)
-      .setName("Default diagram type")
-      .setDesc(
-        "Used for new Mermaid files and preselected when inserting a diagram.",
-      )
+      .setName(t("settings.defaultType.name"))
+      .setDesc(t("settings.defaultType.desc"))
       .addDropdown((dropdown) => {
         for (const template of DIAGRAM_TEMPLATES) {
           dropdown.addOption(
             template.header,
-            `${template.label} (${template.header})`,
+            `${templateLabel(template)} (${template.header})`,
           );
         }
         dropdown
@@ -98,8 +92,8 @@ export class MermaidScribeSettingTab extends PluginSettingTab {
       });
 
     new Setting(containerEl)
-      .setName("Highlight mermaid blocks in Markdown")
-      .setDesc("Applies to open notes after the next edit.")
+      .setName(t("settings.mdHighlight.name"))
+      .setDesc(t("settings.mdHighlight.desc"))
       .addToggle((toggle) =>
         toggle
           .setValue(this.plugin.settings.mdHighlightingEnabled)
@@ -110,8 +104,8 @@ export class MermaidScribeSettingTab extends PluginSettingTab {
       );
 
     new Setting(containerEl)
-      .setName("Complete mermaid blocks in Markdown")
-      .setDesc("Applies to open notes after the next edit.")
+      .setName(t("settings.mdCompletion.name"))
+      .setDesc(t("settings.mdCompletion.desc"))
       .addToggle((toggle) =>
         toggle
           .setValue(this.plugin.settings.mdCompletionEnabled)
@@ -122,21 +116,19 @@ export class MermaidScribeSettingTab extends PluginSettingTab {
       );
 
     new Setting(containerEl)
-      .setName("Syntax diagnostics")
+      .setName(t("settings.diagnostics.name"))
       .setDesc(
         isMermaidParserAvailable()
-          ? "Parsing uses the Mermaid library bundled with Obsidian."
-          : "Obsidian's Mermaid parser is not available; only preview errors are shown.",
+          ? t("settings.diagnostics.available")
+          : t("settings.diagnostics.unavailable"),
       );
 
     new Setting(containerEl)
-      .setName("Reload Mermaid Scribe")
-      .setDesc(
-        "Apply extension ownership changes, or hand the extensions back to another plugin.",
-      )
+      .setName(t("settings.reload.name"))
+      .setDesc(t("settings.reload.desc"))
       .addButton((button) =>
         button
-          .setButtonText("Reload")
+          .setButtonText(t("settings.reload.button"))
           .setCta()
           .onClick(() => void this.plugin.reloadPlugin()),
       );

@@ -1,4 +1,4 @@
-import { MarkdownRenderer, Notice, TextFileView, WorkspaceLeaf } from "obsidian";
+import { MarkdownRenderer, Notice, TextFileView, WorkspaceLeaf, normalizePath } from "obsidian";
 import { Compartment, EditorState, Extension } from "@codemirror/state";
 import { HighlightStyle, syntaxHighlighting } from "@codemirror/language";
 import { tags } from "@lezer/highlight";
@@ -7,6 +7,7 @@ import {
   EditorView,
   highlightActiveLine,
   highlightActiveLineGutter,
+  hoverTooltip,
   keymap,
   lineNumbers,
   ViewUpdate,
@@ -30,8 +31,11 @@ import {
   sequence,
 } from "codemirror-lang-mermaid";
 import { DIAGRAM_TEMPLATES, findTemplateByHeader } from "../templates";
-import { mermaidCompletionSource } from "../editor/mermaid-completion";
+import { createMermaidCompletionSource } from "../editor/mermaid-completion";
 import { mermaidDocumentLinter } from "../editor/mermaid-diagnostics";
+import { extractSymbols, MermaidSymbol } from "../analysis/symbols";
+import { ConfirmReplaceModal } from "../modals/confirm-replace-modal";
+import { t, templateLabel } from "../i18n";
 import type MermaidScribePlugin from "../main";
 
 export const VIEW_TYPE_MMD = "mermaid-scribe-mmd-view";
@@ -45,6 +49,10 @@ type MermaidLanguageId =
   | "journey"
   | "requirement"
   | "gantt";
+
+interface MermaidExportApi {
+  render?: (id: string, text: string) => unknown;
+}
 
 const mermaidHighlightStyle = HighlightStyle.define([
   { tag: tags.keyword, color: "var(--text-accent)", fontWeight: "600" },
@@ -99,6 +107,73 @@ function languageSupportFor(id: MermaidLanguageId): Extension {
   }
 }
 
+function wordAt(
+  lineStart: number,
+  text: string,
+  pos: number,
+): { word: string; from: number; to: number } | null {
+  const offset = pos - lineStart;
+  for (const match of text.matchAll(/[A-Za-z_][\w-]*/g)) {
+    const start = match.index ?? 0;
+    const end = start + match[0].length;
+    if (offset >= start && offset <= end) {
+      return { word: match[0], from: lineStart + start, to: lineStart + end };
+    }
+  }
+  return null;
+}
+
+async function svgToPng(svg: string, scale: number): Promise<ArrayBuffer> {
+  const parsed = new DOMParser().parseFromString(svg, "image/svg+xml");
+  const svgEl = parsed.documentElement as unknown as SVGSVGElement;
+
+  let width = parseFloat(svgEl.getAttribute("width") ?? "");
+  let height = parseFloat(svgEl.getAttribute("height") ?? "");
+  const viewBox = (svgEl.getAttribute("viewBox") ?? "")
+    .split(/[\s,]+/)
+    .map(Number);
+
+  if (!Number.isFinite(width) || !Number.isFinite(height)) {
+    if (viewBox.length === 4 && viewBox.every(Number.isFinite)) {
+      width = viewBox[2];
+      height = viewBox[3];
+    }
+  }
+  if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) {
+    width = 800;
+    height = 600;
+  }
+
+  svgEl.setAttribute("width", String(width));
+  svgEl.setAttribute("height", String(height));
+
+  const serialized = new XMLSerializer().serializeToString(svgEl);
+  const url = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(serialized)}`;
+
+  const image = new Image();
+  await new Promise<void>((resolve, reject) => {
+    image.onload = () => resolve();
+    image.onerror = () => reject(new Error(t("export.decodeFailed")));
+    image.src = url;
+  });
+
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(1, Math.round(width * scale));
+  canvas.height = Math.max(1, Math.round(height * scale));
+
+  const context = canvas.getContext("2d");
+  if (!context) throw new Error(t("export.canvasUnavailable"));
+
+  context.drawImage(image, 0, 0, canvas.width, canvas.height);
+
+  const blob = await new Promise<Blob | null>((resolve) =>
+    canvas.toBlob(resolve, "image/png"),
+  );
+  if (!blob) throw new Error(t("export.pngEncodeFailed"));
+
+  return blob.arrayBuffer();
+}
+
 export class MmdView extends TextFileView {
   private editorView: EditorView | null = null;
   private previewEl: HTMLElement | null = null;
@@ -108,6 +183,8 @@ export class MmdView extends TextFileView {
   private syncing = false;
   private previewTimer: number | null = null;
   private renderToken = 0;
+  private symbolsDoc: string | null = null;
+  private symbolsCache: MermaidSymbol[] = [];
 
   constructor(
     leaf: WorkspaceLeaf,
@@ -136,11 +213,21 @@ export class MmdView extends TextFileView {
     this.selectEl = toolbar.createEl("select", { cls: "dropdown" });
     for (const template of DIAGRAM_TEMPLATES) {
       this.selectEl.createEl("option", {
-        text: template.label,
+        text: templateLabel(template),
         attr: { value: template.header },
       });
     }
     this.selectEl.addEventListener("change", () => this.onTypeChange());
+
+    const exportSvgButton = toolbar.createEl("button", {
+      text: t("toolbar.exportSvg"),
+    });
+    exportSvgButton.addEventListener("click", () => void this.exportDiagram("svg"));
+
+    const exportPngButton = toolbar.createEl("button", {
+      text: t("toolbar.exportPng"),
+    });
+    exportPngButton.addEventListener("click", () => void this.exportDiagram("png"));
 
     const split = this.contentEl.createDiv({ cls: "mermaid-scribe-split" });
     const editorEl = split.createDiv({ cls: "mermaid-scribe-editor" });
@@ -163,7 +250,10 @@ export class MmdView extends TextFileView {
           this.languageCompartment.of(languageSupportFor(this.languageId)),
           syntaxHighlighting(mermaidHighlightStyle),
           foldByIndent(),
-          autocompletion({ override: [mermaidCompletionSource] }),
+          autocompletion({
+            override: [createMermaidCompletionSource(() => this.getSymbols())],
+          }),
+          this.symbolHoverTooltip(),
           mermaidDocumentLinter(),
           EditorView.updateListener.of((update) => this.onEditorUpdate(update)),
           EditorView.theme({
@@ -262,6 +352,47 @@ export class MmdView extends TextFileView {
     this.schedulePreview();
   }
 
+  private getSymbols(): MermaidSymbol[] {
+    const doc = this.getViewData();
+    if (this.symbolsDoc !== doc) {
+      this.symbolsDoc = doc;
+      this.symbolsCache = extractSymbols(doc);
+    }
+    return this.symbolsCache;
+  }
+
+  private symbolHoverTooltip(): Extension {
+    return hoverTooltip((view, pos) => {
+      const line = view.state.doc.lineAt(pos);
+      const word = wordAt(line.from, line.text, pos);
+      if (!word) return null;
+
+      const symbol = this.getSymbols().find((item) => item.name === word.word);
+      if (!symbol) return null;
+
+      return {
+        pos: word.from,
+        end: word.to,
+        above: true,
+        create: () => {
+          const dom = document.createElement("div");
+          dom.addClass("mermaid-scribe-hover");
+          dom.createDiv({ cls: "mermaid-scribe-hover-title", text: symbol.name });
+          dom.createDiv({
+            text: t("hover.definition", {
+              kind: symbol.kind,
+              line: symbol.line,
+            }),
+          });
+          if (symbol.label) {
+            dom.createDiv({ cls: "mermaid-scribe-hover-label", text: symbol.label });
+          }
+          return { dom };
+        },
+      };
+    });
+  }
+
   private schedulePreview(): void {
     if (this.previewTimer !== null) {
       window.clearTimeout(this.previewTimer);
@@ -351,46 +482,114 @@ export class MmdView extends TextFileView {
     const header = this.selectEl?.value;
     if (!header) return;
 
+    const template = DIAGRAM_TEMPLATES.find((item) => item.header === header);
+    if (!template) return;
+
+    const applyTemplate = () =>
+      this.replaceWholeDocument(`${template.header}\n${template.body}`);
+
+    if (!this.getViewData().trim()) {
+      applyTemplate();
+      return;
+    }
+
+    new ConfirmReplaceModal(
+      this.app,
+      templateLabel(template),
+      applyTemplate,
+      () => this.updateSelectFromDoc(),
+    ).open();
+  }
+
+  private replaceWholeDocument(text: string): void {
     const view = this.editorView;
     if (!view) {
-      this.data = header;
+      this.data = text;
       this.schedulePreview();
       return;
     }
 
-    const doc = view.state.doc;
-    let firstLineNo = 0;
-    for (let lineNo = 1; lineNo <= doc.lines; lineNo++) {
-      if (doc.line(lineNo).text.trim().length > 0) {
-        firstLineNo = lineNo;
-        break;
-      }
-    }
+    const length = view.state.doc.length;
+    this.syncing = true;
+    view.dispatch({
+      changes: { from: 0, to: length, insert: text },
+    });
+    this.syncing = false;
 
-    if (firstLineNo === 0) {
-      view.dispatch({
-        changes: { from: 0, to: doc.length, insert: header },
-        selection: { anchor: header.length },
-      });
+    this.requestSave();
+    this.updateLanguage();
+    this.updateSelectFromDoc();
+    this.schedulePreview();
+  }
+
+  private async exportDiagram(kind: "svg" | "png"): Promise<void> {
+    const code = this.getViewData().trim();
+    if (!code) {
+      new Notice(t("export.empty"));
       return;
     }
 
-    const line = doc.line(firstLineNo);
-    if (findTemplateByHeader(line.text)) {
-      // Replace only the header text so the cursor and undo history survive.
-      const indent = line.text.match(/^\s*/)?.[0] ?? "";
-      const from = line.from + indent.length;
-      view.dispatch({
-        changes: { from, to: line.to, insert: header },
-      });
-    } else {
-      new Notice(
-        "Current first line is not a recognized diagram header; header inserted above it.",
-      );
-      view.dispatch({
-        changes: { from: line.from, to: line.from, insert: `${header}\n` },
-      });
+    try {
+      const svg = await this.renderSvgForExport(code);
+      if (!svg) throw new Error(t("export.failed", { message: "render unavailable" }));
+
+      const path = await this.uniqueExportPath(kind);
+      if (kind === "svg") {
+        await this.app.vault.create(path, svg);
+      } else {
+        const png = await svgToPng(svg, 2);
+        await this.app.vault.createBinary(path, png);
+      }
+      new Notice(t("export.done", { path }));
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      new Notice(t("export.failed", { message }));
     }
-    // The update listener refreshes language mode, toolbar state and preview.
+  }
+
+  private async renderSvgForExport(code: string): Promise<string | null> {
+    const mermaid = (window as unknown as { mermaid?: MermaidExportApi }).mermaid;
+    if (typeof mermaid?.render === "function") {
+      try {
+        const id = `mermaid-scribe-export-${Date.now()}`;
+        const result = (await Promise.resolve(mermaid.render(id, code))) as
+          | string
+          | { svg?: string }
+          | undefined;
+        if (typeof result === "string" && result.includes("<svg")) return result;
+        if (result && typeof result === "object" && typeof result.svg === "string") {
+          return result.svg;
+        }
+      } catch {
+        // Fall back to the rendered preview below.
+      }
+    }
+
+    const rendered = this.previewEl?.querySelector("svg");
+    if (!rendered) return null;
+
+    const clone = rendered.cloneNode(true) as SVGElement;
+    clone.setAttribute("xmlns", "http://www.w3.org/2000/svg");
+    return new XMLSerializer().serializeToString(clone);
+  }
+
+  private async uniqueExportPath(kind: "svg" | "png"): Promise<string> {
+    const file = this.file;
+    const folder = file?.parent?.path ?? "";
+    const base = file?.basename ?? "diagram";
+    const build = (suffix: string) =>
+      normalizePath(
+        folder && folder !== "/"
+          ? `${folder}/${base}${suffix}.${kind}`
+          : `${base}${suffix}.${kind}`,
+      );
+
+    let candidate = build("");
+    let index = 1;
+    while (this.app.vault.getAbstractFileByPath(candidate)) {
+      candidate = build(` ${index}`);
+      index++;
+    }
+    return candidate;
   }
 }
