@@ -96,6 +96,8 @@
   align-items: baseline;
   justify-content: space-between;
   gap: 12px;
+  width: 100%;
+  min-width: 240px;
 }
 
 .mermaid-scribe-suggest-label {
@@ -103,6 +105,7 @@
 }
 
 .mermaid-scribe-suggest-detail {
+  margin-left: auto;
   color: var(--text-muted);
   font-size: var(--font-ui-smaller);
 }
@@ -110,8 +113,7 @@
 /* Unified look for the .mmd view's CodeMirror completion popup,
    matched to Obsidian's native suggestion box used in Markdown notes. */
 .mermaid-scribe-editor .cm-tooltip.cm-tooltip-autocomplete {
-  width: max-content;
-  min-width: 200px;
+  min-width: 240px;
   max-width: 480px;
   padding: 4px;
   border-radius: var(--radius-m, 8px);
@@ -123,12 +125,14 @@
 }
 
 .mermaid-scribe-editor .cm-tooltip-autocomplete ul {
+  width: 100%;
   max-height: 320px;
 }
 
 .mermaid-scribe-editor .cm-tooltip-autocomplete ul li {
   display: flex;
-  align-items: center;
+  align-items: baseline;
+  width: 100%;
   padding: 4px 8px;
   border-radius: var(--radius-s, 4px);
   color: var(--text-normal);
