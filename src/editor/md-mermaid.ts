@@ -149,5 +149,8 @@ export function mdMermaidSupport(
     },
   );
 
-  return [highlighter, mermaidFenceLinter()];
+  return [
+    highlighter,
+    mermaidFenceLinter(() => getSettings().diagramThemeSource),
+  ];
 }

@@ -279,9 +279,10 @@ export class MermaidEditorSuggest extends EditorSuggest<MermaidSuggestion> {
 
   override renderSuggestion(value: MermaidSuggestion, el: HTMLElement): void {
     el.addClass("mermaid-scribe-suggest");
-    el.createDiv({ cls: "mermaid-scribe-suggest-title", text: value.display });
+    const row = el.createDiv({ cls: "mermaid-scribe-suggest-row" });
+    row.createSpan({ cls: "mermaid-scribe-suggest-label", text: value.display });
     if (value.detail) {
-      el.createDiv({ cls: "mermaid-scribe-suggest-detail", text: value.detail });
+      row.createSpan({ cls: "mermaid-scribe-suggest-detail", text: value.detail });
     }
   }
 

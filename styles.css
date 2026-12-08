@@ -86,13 +86,53 @@
   color: var(--text-muted);
 }
 
-.mermaid-scribe-suggest-title {
-  font-weight: 500;
+.mermaid-scribe-suggest {
+  padding: 4px 8px;
+  border-radius: 6px;
+}
+
+.mermaid-scribe-suggest-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.mermaid-scribe-suggest-label {
+  color: var(--text-normal);
 }
 
 .mermaid-scribe-suggest-detail {
   color: var(--text-muted);
   font-size: var(--font-ui-smaller);
+}
+
+/* Unified look for the .mmd view's CodeMirror completion popup. */
+.mermaid-scribe-editor .cm-tooltip.cm-tooltip-autocomplete {
+  border-radius: 8px;
+  border: 1px solid var(--background-modifier-border);
+  box-shadow: var(--shadow-s);
+  background: var(--background-primary);
+}
+
+.mermaid-scribe-editor .cm-tooltip-autocomplete ul li {
+  padding: 4px 8px;
+}
+
+.mermaid-scribe-editor .cm-tooltip-autocomplete ul li[aria-selected] {
+  background: var(--background-modifier-hover);
+  color: var(--text-normal);
+}
+
+.mermaid-scribe-editor .cm-tooltip-autocomplete .cm-completionLabel {
+  color: var(--text-normal);
+}
+
+.mermaid-scribe-editor .cm-tooltip-autocomplete .cm-completionDetail {
+  margin-left: 10px;
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+  font-style: normal;
 }
 
 .mermaid-scribe-color-header {

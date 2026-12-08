@@ -66,6 +66,8 @@ const EN = {
     'Values starting with "#" are treated as YAML comments; wrap them in quotes, like "#d5e8d4".',
   "diagnostics.frontmatterUnbalancedQuote":
     "Missing closing quote in this value.",
+  "diagnostics.frontmatterThemeIgnored":
+    'Obsidian rendering ignores the diagram theme from frontmatter. Switch "Diagram theme source" to frontmatter to use it.',
 
   "settings.takeOver.name": "Take over .mmd and .mermaid files",
   "settings.takeOver.desc":
@@ -83,6 +85,11 @@ const EN = {
     "Used for new Mermaid files and preselected when inserting a diagram.",
   "settings.mdHighlight.name": "Highlight mermaid blocks in Markdown",
   "settings.mdHighlight.desc": "Applies to open notes after the next edit.",
+  "settings.themeSource.name": "Diagram theme source",
+  "settings.themeSource.desc":
+    "Follow Obsidian draws diagrams with the app appearance; frontmatter uses the diagram's own config block for .mmd previews and embeds (experimental). Note code fences inside notes always follow Obsidian.",
+  "settings.themeSource.obsidian": "Follow Obsidian (default)",
+  "settings.themeSource.frontmatter": "Use diagram frontmatter (experimental)",
   "settings.mdCompletion.name": "Complete mermaid blocks in Markdown",
   "settings.mdCompletion.desc": "Applies to open notes after the next edit.",
   "settings.diagnostics.name": "Syntax diagnostics",
@@ -160,6 +167,8 @@ const ZH_CN: Record<MessageKey, string> = {
   "diagnostics.frontmatterQuoteColor":
     "以 # 开头的值会被 YAML 当作注释，请用引号包裹，如 \"#d5e8d4\"。",
   "diagnostics.frontmatterUnbalancedQuote": "值的引号未闭合。",
+  "diagnostics.frontmatterThemeIgnored":
+    "Obsidian 渲染会忽略配置块中的 theme（跟随应用外观）。可在设置中将「图表主题来源」切到「使用图内 frontmatter」。",
 
   "settings.takeOver.name": "接管 .mmd 与 .mermaid 文件",
   "settings.takeOver.desc":
@@ -174,6 +183,11 @@ const ZH_CN: Record<MessageKey, string> = {
   "settings.defaultType.desc": "用于新建 Mermaid 文件，并在插入图时作为默认选项。",
   "settings.mdHighlight.name": "Markdown 内高亮",
   "settings.mdHighlight.desc": "对已打开的笔记在下一次编辑后生效。",
+  "settings.themeSource.name": "图表主题来源",
+  "settings.themeSource.desc":
+    "跟随 Obsidian：预览与嵌入按应用外观渲染；使用图内 frontmatter：.mmd 预览与嵌入按配置块中的 theme 渲染（实验性）。注意：笔记内的 mermaid 代码块始终跟随 Obsidian。",
+  "settings.themeSource.obsidian": "跟随 Obsidian（默认）",
+  "settings.themeSource.frontmatter": "使用图内 frontmatter（实验）",
   "settings.mdCompletion.name": "Markdown 内补全",
   "settings.mdCompletion.desc": "对已打开的笔记在下一次编辑后生效。",
   "settings.diagnostics.name": "语法诊断",

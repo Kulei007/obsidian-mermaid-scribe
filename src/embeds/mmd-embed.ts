@@ -1,5 +1,6 @@
-import { MarkdownRenderer, MarkdownRenderChild, TFile } from "obsidian";
+import { MarkdownRenderChild, TFile } from "obsidian";
 import { t } from "../i18n";
+import { renderMermaidInto } from "../rendering/diagram-render";
 import type MermaidScribePlugin from "../main";
 
 export class MermaidEmbed extends MarkdownRenderChild {
@@ -58,11 +59,10 @@ export class MermaidEmbed extends MarkdownRenderChild {
         return;
       }
 
-      const markdown = ["```mermaid", data.trim(), "```"].join("\n");
-      await MarkdownRenderer.render(
-        this.plugin.app,
-        markdown,
+      await renderMermaidInto(
+        this.plugin,
         container,
+        data.trim(),
         this.file.path,
         this,
       );

@@ -1,4 +1,4 @@
-import { MarkdownRenderer, Notice, TextFileView, WorkspaceLeaf, normalizePath } from "obsidian";
+import { Notice, TextFileView, WorkspaceLeaf, normalizePath } from "obsidian";
 import { Compartment, EditorState, Extension } from "@codemirror/state";
 import { HighlightStyle, syntaxHighlighting } from "@codemirror/language";
 import { tags } from "@lezer/highlight";
@@ -41,6 +41,7 @@ import {
   firstHeaderLineAfterFrontmatter,
 } from "../analysis/frontmatter";
 import { mermaidDocumentLinter } from "../editor/mermaid-diagnostics";
+import { renderMermaidInto } from "../rendering/diagram-render";
 import { extractSymbols, MermaidSymbol } from "../analysis/symbols";
 import { ConfirmReplaceModal } from "../modals/confirm-replace-modal";
 import { ColorPickerModal } from "../modals/color-picker-modal";
@@ -275,10 +276,11 @@ export class MmdView extends TextFileView {
           createFrontmatterTabSupport(() => true),
           autocompletion({
             override: [createMermaidCompletionSource(() => this.getSymbols())],
+            icons: false,
           }),
           createColorKeymap(this.plugin, () => true),
           this.symbolHoverTooltip(),
-          mermaidDocumentLinter(),
+          mermaidDocumentLinter(() => this.plugin.settings.diagramThemeSource),
           EditorView.updateListener.of((update) => this.onEditorUpdate(update)),
           EditorView.theme({
             "&": {
@@ -417,6 +419,11 @@ export class MmdView extends TextFileView {
     });
   }
 
+  /** Re-renders the preview (e.g. after changing the theme source setting). */
+  refreshPreview(): void {
+    this.schedulePreview();
+  }
+
   private schedulePreview(): void {
     if (this.previewTimer !== null) {
       window.clearTimeout(this.previewTimer);
@@ -450,13 +457,11 @@ export class MmdView extends TextFileView {
     staging.style.width = "800px";
     previewEl.appendChild(staging);
 
-    const markdown = ["```mermaid", code, "```"].join("\n");
-
     try {
-      await MarkdownRenderer.render(
-        this.app,
-        markdown,
+      await renderMermaidInto(
+        this.plugin,
         staging,
+        code,
         this.file?.path ?? "",
         this,
       );

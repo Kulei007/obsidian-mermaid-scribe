@@ -2,6 +2,7 @@ import { Diagnostic, linter } from "@codemirror/lint";
 import type { Text } from "@codemirror/state";
 import { getMermaidFences, stripQuotePrefix } from "./mermaid-fence";
 import {
+  findThemeAssignment,
   findThemeVariablesMisuse,
   findValueQuoteIssues,
   FrontmatterQuoteIssueKind,
@@ -114,8 +115,23 @@ function quoteWarningDiagnostic(
 
 const LINT_DELAY_MS = 500;
 
+type ThemeSourceGetter = () => "obsidian" | "frontmatter";
+
+function themeIgnoredDiagnostic(
+  doc: Text,
+  lineIndex0: number,
+): Diagnostic {
+  const line = doc.line(clamp(lineIndex0 + 1, 1, doc.lines));
+  return {
+    from: line.from,
+    to: line.to,
+    severity: "info",
+    message: t("diagnostics.frontmatterThemeIgnored"),
+  };
+}
+
 /** Whole-document linter for `.mmd` views. */
-export function mermaidDocumentLinter() {
+export function mermaidDocumentLinter(getThemeSource?: ThemeSourceGetter) {
   return linter(
     async (view): Promise<Diagnostic[]> => {
       const doc = view.state.doc;
@@ -139,6 +155,18 @@ export function mermaidDocumentLinter() {
         diagnostics.push(quoteWarningDiagnostic(doc, issue.line, issue.kind));
       }
 
+      if ((getThemeSource?.() ?? "obsidian") === "obsidian") {
+        const themeAssignment = findThemeAssignment(
+          (index) => doc.line(index + 1).text,
+          doc.lines - 1,
+        );
+        if (themeAssignment) {
+          diagnostics.push(
+            themeIgnoredDiagnostic(doc, themeAssignment.line),
+          );
+        }
+      }
+
       const failure = await parseWithError(code);
       if (failure) {
         diagnostics.push(lineDiagnostic(doc, failure.line ?? 1, failure.message));
@@ -151,7 +179,7 @@ export function mermaidDocumentLinter() {
 }
 
 /** Scoped linter for `mermaid` fences inside Markdown notes. */
-export function mermaidFenceLinter() {
+export function mermaidFenceLinter(getThemeSource?: ThemeSourceGetter) {
   return linter(
     async (view): Promise<Diagnostic[]> => {
       const doc = view.state.doc;
@@ -180,6 +208,21 @@ export function mermaidFenceLinter() {
           diagnostics.push(
             quoteWarningDiagnostic(doc, fence.contentStartLine + issue.line + 1, issue.kind),
           );
+        }
+
+        if ((getThemeSource?.() ?? "obsidian") === "obsidian") {
+          const themeAssignment = findThemeAssignment(
+            (index) => codeLines[index] ?? "",
+            codeLines.length - 1,
+          );
+          if (themeAssignment) {
+            diagnostics.push(
+              themeIgnoredDiagnostic(
+                doc,
+                fence.contentStartLine + themeAssignment.line + 1,
+              ),
+            );
+          }
         }
 
         const code = codeLines.join("\n");

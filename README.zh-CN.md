@@ -28,8 +28,11 @@ Mermaid Scribe 专注**编辑体验**：渲染交给 Obsidian 内置的 Mermaid 
   键/值候选（方向键 + 回车或鼠标选择）；
   以 `#` 开头的值会被 YAML 当作注释，必须加引号——未加引号时会给出警告。
   注意：mermaid 仅在 `theme: base` 时应用
-  `themeVariables`，与其他主题同时使用会得到警告；sequence 图的箭头颜色用
-  `signalColor`、生命线用 `actorLineColor`（`lineColor` 不影响它们）。
+  `themeVariables`，与其他主题同时使用会得到警告；Obsidian 渲染会忽略
+  配置块中的 theme（编辑器给出 info 提示），可在设置中将「图表主题来源」
+  切换到图内 frontmatter，让 .mmd 预览与嵌入按图内主题渲染。
+  sequence 图的箭头颜色用 `signalColor`、生命线用 `actorLineColor`
+  （`lineColor` 不影响它们）。
 - **语法诊断** —— 利用 Obsidian 内置的 Mermaid 解析器，在出错行显示
   红色波浪线与错误信息（`.mmd` 与 Markdown 代码块均支持）。
 - **导出** —— 将当前图导出为 SVG 或 2 倍 PNG，保存在源文件旁。
@@ -72,6 +75,7 @@ Mermaid Scribe 专注**编辑体验**：渲染交给 Obsidian 内置的 Mermaid 
 | 接管 `.mmd` / `.mermaid` 文件 | 开 | 用分栏编辑器打开这些文件；如由其他插件接管可关闭 |
 | 预览防抖 | 250ms | 停止输入后延迟多久重新渲染预览 |
 | 默认图类型 | `flowchart TD` | 新建文件与插入弹窗的默认选项 |
+| 图表主题来源 | 跟随 Obsidian | 选「使用图内 frontmatter」时，.mmd 预览与嵌入按配置块中的 theme 渲染（实验性）；笔记内代码块始终跟随 Obsidian |
 | Markdown 内高亮 | 开 | 控制笔记中 mermaid 代码块高亮 |
 | Markdown 内补全 | 开 | 控制笔记中 mermaid 代码块补全 |
 | 语法诊断 | — | 显示 Obsidian 内置 Mermaid 解析器是否可用 |

@@ -34,8 +34,11 @@ vault.
   quotes — the editor warns when they are missing.
   Note: mermaid only applies `themeVariables`
   when `theme` is `base` — the plugin warns when they are combined with
-  another theme. For sequence diagrams the arrows use `signalColor` and the
-  lifelines `actorLineColor` (`lineColor` does not affect them).
+  another theme. Obsidian rendering ignores the diagram theme from
+  frontmatter; the editor shows an info hint for it, and the
+  **Diagram theme source** setting can switch `.mmd` previews and embeds to
+  the frontmatter theme. For sequence diagrams the arrows use `signalColor`
+  and the lifelines `actorLineColor` (`lineColor` does not affect them).
 - **Diagnostics** — Mermaid parse errors are underlined at the offending line
   using the Mermaid library bundled with Obsidian.
 - **Export** — save the current diagram as SVG or 2x PNG next to the source file.
@@ -80,6 +83,7 @@ Add `Kulei007/obsidian-mermaid-scribe` in [BRAT](https://github.com/TfTHacker/ob
 | Take over `.mmd` / `.mermaid` files | On | Open these files in the split editor. Turn off if another plugin should own them. |
 | Preview debounce | 250 ms | Delay before the preview re-renders after typing. |
 | Default diagram type | `flowchart TD` | Used for new files and to preselect the insert dialog. |
+| Diagram theme source | Follow Obsidian | `frontmatter` renders `.mmd` previews and embeds with the diagram's own `---` config (experimental). Code fences inside notes always follow Obsidian. |
 | Highlight mermaid blocks in Markdown | On | Toggles fence highlighting in notes. |
 | Complete mermaid blocks in Markdown | On | Toggles fence completion in notes. |
 | Syntax diagnostics | — | Shows whether Obsidian's bundled Mermaid parser is available. |

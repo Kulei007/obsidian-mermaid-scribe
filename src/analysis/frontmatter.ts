@@ -1,3 +1,5 @@
+import { parseYamlSubset } from "./yaml-lite";
+
 export interface FrontmatterBlock {
   /** 0-based line index of the opening `---` marker. */
   start: number;
@@ -258,4 +260,47 @@ export function findValueQuoteIssues(
   }
 
   return issues;
+}
+
+/** 0-based line of a `theme:` assignment inside the block, if any. */
+export function findThemeAssignment(
+  getLine: GetLine,
+  lastLine: number,
+): { line: number } | null {
+  const block = findFrontmatterBlock(getLine, lastLine);
+  if (!block) return null;
+
+  const end = block.end ?? lastLine;
+  for (let i = block.start + 1; i < end; i++) {
+    if (/^\s*theme\s*:/.test(getLine(i))) return { line: i };
+  }
+  return null;
+}
+
+export interface ExtractedFrontmatterConfig {
+  hasBlock: boolean;
+  config: Record<string, unknown> | null;
+}
+
+/** Parses the frontmatter block and returns its `config` mapping. */
+export function extractFrontmatterConfig(code: string): ExtractedFrontmatterConfig {
+  const lines = code.split("\n");
+  const getLine = (index: number) => lines[index] ?? "";
+  const block = findFrontmatterBlock(getLine, lines.length - 1);
+  if (!block) return { hasBlock: false, config: null };
+
+  const end = block.end ?? lines.length - 1;
+  const body = lines.slice(block.start + 1, end).join("\n");
+  let parsed: Record<string, unknown>;
+  try {
+    parsed = parseYamlSubset(body) as Record<string, unknown>;
+  } catch {
+    return { hasBlock: true, config: null };
+  }
+
+  const config = parsed.config;
+  if (config && typeof config === "object" && !Array.isArray(config)) {
+    return { hasBlock: true, config: config as Record<string, unknown> };
+  }
+  return { hasBlock: true, config: null };
 }

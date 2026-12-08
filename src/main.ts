@@ -1,4 +1,4 @@
-import { Editor, MarkdownRenderer, Notice, Plugin, normalizePath, TFile } from "obsidian";
+import { Editor, Notice, Plugin, normalizePath, TFile } from "obsidian";
 import { MmdView, VIEW_TYPE_MMD } from "./views/mmd-view";
 import { DiagramTypeModal } from "./modals/diagram-type-modal";
 import { ColorPickerModal } from "./modals/color-picker-modal";
@@ -13,6 +13,7 @@ import { MermaidEditorSuggest } from "./editor/mermaid-editor-suggest";
 import { mdColorKeymap } from "./editor/color-keymap";
 import { createFrontmatterTabSupport } from "./editor/frontmatter-tab";
 import { isInMermaidContent } from "./editor/mermaid-fence";
+import { renderMermaidInto } from "./rendering/diagram-render";
 import {
   canonicalQuotePrefix,
   scanMermaidFences,
@@ -144,6 +145,16 @@ export default class MermaidScribePlugin extends Plugin {
 
   async saveSettings(): Promise<void> {
     await this.saveData(this.settings);
+  }
+
+  /** Re-renders open `.mmd` previews (e.g. after theme source changes). */
+  refreshMmdPreviews(): void {
+    for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE_MMD)) {
+      const view = leaf.view;
+      if (view instanceof MmdView) {
+        view.refreshPreview();
+      }
+    }
   }
 
   async updateTakeOverMmdExtensions(value: boolean): Promise<void> {
@@ -292,11 +303,10 @@ export default class MermaidScribePlugin extends Plugin {
             });
             continue;
           }
-          const markdown = ["```mermaid", data.trim(), "```"].join("\n");
-          await MarkdownRenderer.render(
-            this.app,
-            markdown,
+          await renderMermaidInto(
+            this,
             container,
+            data.trim(),
             file.path,
             this,
           );

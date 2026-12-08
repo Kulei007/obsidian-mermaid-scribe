@@ -10,6 +10,7 @@ export interface MermaidScribeSettings {
   defaultDiagramType: string;
   mdHighlightingEnabled: boolean;
   mdCompletionEnabled: boolean;
+  diagramThemeSource: "obsidian" | "frontmatter";
 }
 
 export const DEFAULT_SETTINGS: MermaidScribeSettings = {
@@ -18,6 +19,7 @@ export const DEFAULT_SETTINGS: MermaidScribeSettings = {
   defaultDiagramType: "flowchart TD",
   mdHighlightingEnabled: true,
   mdCompletionEnabled: true,
+  diagramThemeSource: "obsidian",
 };
 
 export class MermaidScribeSettingTab extends PluginSettingTab {
@@ -88,6 +90,28 @@ export class MermaidScribeSettingTab extends PluginSettingTab {
           .onChange(async (value) => {
             this.plugin.settings.defaultDiagramType = value;
             await this.plugin.saveSettings();
+          });
+      });
+
+    new Setting(containerEl)
+      .setName(t("settings.themeSource.name"))
+      .setDesc(t("settings.themeSource.desc"))
+      .addDropdown((dropdown) => {
+        dropdown.addOption(
+          "obsidian",
+          t("settings.themeSource.obsidian"),
+        );
+        dropdown.addOption(
+          "frontmatter",
+          t("settings.themeSource.frontmatter"),
+        );
+        dropdown
+          .setValue(this.plugin.settings.diagramThemeSource)
+          .onChange(async (value) => {
+            this.plugin.settings.diagramThemeSource =
+              value === "frontmatter" ? "frontmatter" : "obsidian";
+            await this.plugin.saveSettings();
+            this.plugin.refreshMmdPreviews();
           });
       });
 
