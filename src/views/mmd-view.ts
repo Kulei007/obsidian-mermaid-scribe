@@ -33,6 +33,12 @@ import {
 import { DIAGRAM_TEMPLATES, findTemplateByHeader } from "../templates";
 import { createMermaidCompletionSource } from "../editor/mermaid-completion";
 import { createColorKeymap } from "../editor/color-keymap";
+import { frontmatterHighlighting } from "../editor/frontmatter-highlight";
+import { frontmatterValueTrigger } from "../editor/frontmatter-trigger";
+import {
+  findFrontmatterBlock,
+  firstHeaderLineAfterFrontmatter,
+} from "../analysis/frontmatter";
 import { mermaidDocumentLinter } from "../editor/mermaid-diagnostics";
 import { extractSymbols, MermaidSymbol } from "../analysis/symbols";
 import { ConfirmReplaceModal } from "../modals/confirm-replace-modal";
@@ -71,8 +77,13 @@ const mermaidHighlightStyle = HighlightStyle.define([
   { tag: tags.variableName, color: "var(--text-normal)" },
 ]);
 
-function firstMeaningfulLine(text: string): string {
-  return text.split("\n").find((line) => line.trim().length > 0) ?? "";
+function diagramHeaderLine(text: string): string {
+  const lines = text.split("\n");
+  const index = firstHeaderLineAfterFrontmatter(
+    (line) => lines[line] ?? "",
+    lines.length - 1,
+  );
+  return index >= 0 ? lines[index] : "";
 }
 
 function detectLanguageId(header: string): MermaidLanguageId {
@@ -242,7 +253,7 @@ export class MmdView extends TextFileView {
     this.previewEl = split.createDiv({ cls: "mermaid-scribe-preview" });
 
     const initialDoc = this.data ?? "";
-    this.languageId = detectLanguageId(firstMeaningfulLine(initialDoc));
+    this.languageId = detectLanguageId(diagramHeaderLine(initialDoc));
 
     this.editorView = new EditorView({
       state: EditorState.create({
@@ -258,6 +269,8 @@ export class MmdView extends TextFileView {
           this.languageCompartment.of(languageSupportFor(this.languageId)),
           syntaxHighlighting(mermaidHighlightStyle),
           foldByIndent(),
+          frontmatterHighlighting(),
+          frontmatterValueTrigger(),
           autocompletion({
             override: [createMermaidCompletionSource(() => this.getSymbols())],
           }),
@@ -470,7 +483,7 @@ export class MmdView extends TextFileView {
   private updateSelectFromDoc(): void {
     if (!this.selectEl) return;
 
-    const firstLine = firstMeaningfulLine(this.getViewData());
+    const firstLine = diagramHeaderLine(this.getViewData());
     const template = firstLine ? findTemplateByHeader(firstLine) : undefined;
     this.selectEl.value = template ? template.header : "";
   }
@@ -478,7 +491,7 @@ export class MmdView extends TextFileView {
   private updateLanguage(): void {
     if (!this.editorView) return;
 
-    const nextId = detectLanguageId(firstMeaningfulLine(this.getViewData()));
+    const nextId = detectLanguageId(diagramHeaderLine(this.getViewData()));
     if (nextId === this.languageId) return;
 
     this.languageId = nextId;
@@ -494,8 +507,18 @@ export class MmdView extends TextFileView {
     const template = DIAGRAM_TEMPLATES.find((item) => item.header === header);
     if (!template) return;
 
-    const applyTemplate = () =>
-      this.replaceWholeDocument(`${template.header}\n${template.body}`);
+    const applyTemplate = () => {
+      const lines = this.getViewData().split("\n");
+      const block = findFrontmatterBlock(
+        (index) => lines[index] ?? "",
+        lines.length - 1,
+      );
+      const prefix =
+        block && block.end !== null
+          ? `${lines.slice(0, block.end + 1).join("\n")}\n`
+          : "";
+      this.replaceWholeDocument(`${prefix}${template.header}\n${template.body}`);
+    };
 
     if (!this.getViewData().trim()) {
       applyTemplate();

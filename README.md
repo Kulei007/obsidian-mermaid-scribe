@@ -21,6 +21,14 @@ vault.
 - **Completion and hover** — diagram templates, keywords and arrows plus symbols
   parsed from the current diagram (nodes, participants, classes, entities,
   states); hover a symbol to see where it is defined.
+- **Config frontmatter** — mermaid `--- ... ---` YAML blocks (`title`,
+  `config.theme`, …) are highlighted; diagram-type detection and the
+  "change type" command skip the block (switching types keeps it). Typing
+  `---` on the first line offers a ready-made config block. Inside the block
+  keys complete by level (`config:` → `theme` / `themeVariables` / …), and
+  value candidates pop up right after `key:` (`theme:` → `default` /
+  `forest` / `dark` / `neutral` / `base`, `look:` → `classic` / `handDrawn`,
+  `layout:` → `dagre` / `elk`).
 - **Diagnostics** — Mermaid parse errors are underlined at the offending line
   using the Mermaid library bundled with Obsidian.
 - **Export** — save the current diagram as SVG or 2x PNG next to the source file.

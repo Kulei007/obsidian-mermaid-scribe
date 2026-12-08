@@ -17,6 +17,10 @@ import {
   stripQuotePrefix,
 } from "./editor/mermaid-fence";
 import {
+  findFrontmatterBlock,
+  firstHeaderLineAfterFrontmatter,
+} from "./analysis/frontmatter";
+import {
   DEFAULT_SETTINGS,
   MermaidScribeSettingTab,
   MermaidScribeSettings,
@@ -405,18 +409,48 @@ export default class MermaidScribePlugin extends Plugin {
       return;
     }
 
-    const headerLine = lines[fence.contentStartLine] ?? "";
-    const { prefix, rest } = stripQuotePrefix(headerLine, fence.quoteDepth);
-    const indent = rest.match(/^[ \t]*/)?.[0] ?? "";
-    const headerStart = prefix.length + indent.length;
+    const contentLines = lines.slice(
+      fence.contentStartLine,
+      fence.contentEndLine + 1,
+    );
+    const getContentLine = (index: number) => contentLines[index] ?? "";
+    const block = findFrontmatterBlock(
+      getContentLine,
+      contentLines.length - 1,
+    );
+    const localHeader = firstHeaderLineAfterFrontmatter(
+      getContentLine,
+      contentLines.length - 1,
+    );
+    const headerLineNo =
+      localHeader >= 0 ? fence.contentStartLine + localHeader : -1;
 
     new DiagramTypeModal(
       this.app,
       (template) => {
+        if (headerLineNo < 0) {
+          new Notice(t("notice.headerInserted"));
+          const insertLine = Math.min(
+            fence.contentStartLine +
+              (block ? (block.end ?? contentLines.length - 1) + 1 : 0),
+            fence.endLine,
+          );
+          editor.replaceRange(
+            `${canonicalQuotePrefix(fence.quoteDepth)}${template.header}\n`,
+            { line: insertLine, ch: 0 },
+          );
+          return;
+        }
+
+        const headerLine = lines[headerLineNo] ?? "";
+        const { prefix, rest } = stripQuotePrefix(headerLine, fence.quoteDepth);
+        const indent = rest.match(/^[ \t]*/)?.[0] ?? "";
+        const headerStart = prefix.length + indent.length;
+
         if (!findTemplateByHeader(rest)) {
           new Notice(t("notice.headerInserted"));
           editor.replaceRange(`${prefix}${template.header}\n`, {
-            line: fence.contentStartLine,
+            line: headerLineNo,
             ch: 0,
           });
           return;
@@ -424,8 +458,8 @@ export default class MermaidScribePlugin extends Plugin {
 
         editor.replaceRange(
           template.header,
-          { line: fence.contentStartLine, ch: headerStart },
-          { line: fence.contentStartLine, ch: headerLine.length },
+          { line: headerLineNo, ch: headerStart },
+          { line: headerLineNo, ch: headerLine.length },
         );
       },
       this.settings.defaultDiagramType,

@@ -53,6 +53,9 @@ const EN = {
   "completion.keywordDetail": "Mermaid keyword",
   "completion.arrowDetail": "Mermaid arrow",
   "completion.symbolDetail": "{kind} · line {line}",
+  "completion.frontmatterSnippet": "Diagram config block (---)",
+  "completion.frontmatterKey": "Config key",
+  "completion.frontmatterValue": "Config value",
   "hover.definition": "Defined as {kind} · line {line}",
 
   "embed.missing": "Could not find {path}.",
@@ -139,6 +142,9 @@ const ZH_CN: Record<MessageKey, string> = {
   "completion.keywordDetail": "Mermaid 关键字",
   "completion.arrowDetail": "Mermaid 箭头",
   "completion.symbolDetail": "{kind} · 第 {line} 行",
+  "completion.frontmatterSnippet": "图表配置块（---）",
+  "completion.frontmatterKey": "配置项",
+  "completion.frontmatterValue": "配置值",
   "hover.definition": "定义：{kind} · 第 {line} 行",
 
   "embed.missing": "找不到 {path}。",

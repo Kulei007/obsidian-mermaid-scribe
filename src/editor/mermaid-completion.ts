@@ -5,6 +5,12 @@ import {
 } from "@codemirror/autocomplete";
 import { DIAGRAM_TEMPLATES } from "../templates";
 import { t, templateLabel } from "../i18n";
+import {
+  FRONTMATTER_SNIPPET,
+  getFrontmatterCompletion,
+  keyOptionsFor,
+  valueOptionsFor,
+} from "../analysis/frontmatter";
 import type { MermaidSymbol, SymbolKind } from "../analysis/symbols";
 
 export const KEYWORDS = [
@@ -129,6 +135,71 @@ export function completeMermaid(
   context: CompletionContext,
   symbols: MermaidSymbol[] = [],
 ): CompletionResult | null {
+  const doc = context.state.doc;
+  const lineObj = doc.lineAt(context.pos);
+  const lineIndex = lineObj.number - 1;
+  const getLine = (index: number) => doc.line(index + 1).text;
+
+  // Frontmatter config block: keys after indentation, values after `key:`.
+  const frontmatter = getFrontmatterCompletion(
+    getLine,
+    doc.lines - 1,
+    lineIndex,
+    context.pos - lineObj.from,
+  );
+  if (frontmatter) {
+    const word = context.matchBefore(/[\w-]*/);
+    const from = word ? word.from : context.pos;
+    const options: Completion[] = [];
+
+    if (frontmatter.kind === "values") {
+      const partial = frontmatter.partial.toLowerCase();
+      for (const value of valueOptionsFor(frontmatter.key)) {
+        if (partial && !value.toLowerCase().startsWith(partial)) continue;
+        options.push({
+          label: value,
+          detail: t("completion.frontmatterValue"),
+        });
+      }
+    } else {
+      for (const key of keyOptionsFor(frontmatter.parentKey)) {
+        options.push({
+          label: `${key}:`,
+          detail: t("completion.frontmatterKey"),
+        });
+      }
+    }
+
+    return options.length > 0
+      ? { from, options, validFor: /^[\w-]*$/ }
+      : null;
+  }
+
+  // Typing `---` on the first content line offers the full config block.
+  const dash = context.matchBefore(/^-{1,3}$/);
+  if (dash) {
+    let firstContent = 1;
+    while (
+      firstContent <= doc.lines &&
+      doc.line(firstContent).text.trim() === ""
+    ) {
+      firstContent++;
+    }
+    if (lineObj.number === firstContent) {
+      return {
+        from: dash.from,
+        options: [
+          {
+            label: "---",
+            detail: t("completion.frontmatterSnippet"),
+            apply: FRONTMATTER_SNIPPET,
+          },
+        ],
+        validFor: /^-*$/,
+      };
+    }
+  }
+
   const word = context.matchBefore(/[\w-]*/);
   if (!word) return null;
   if (word.from === word.to && !context.explicit) return null;

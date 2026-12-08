@@ -18,6 +18,13 @@ Mermaid Scribe 专注**编辑体验**：渲染交给 Obsidian 内置的 Mermaid 
   注释、字符串、箭头、关键字着色。
 - **补全与悬浮提示** —— 图类型模板、关键字、箭头，以及从当前图解析出的
   符号（节点、参与者、类、实体、状态）；悬浮符号可查看定义行。
+- **配置块（frontmatter）** —— 支持 mermaid 的 `--- ... ---` YAML 配置块
+  （`title`、`config.theme` 等），块内高亮；图类型识别与「更改图类型」命令
+  会跳过该块（切换类型时保留配置）。首行输入 `---` 可直接补出完整配置块；
+  块内按键层级补全（`config:` → `theme` / `themeVariables` / …），
+  且 `key:` 后立即弹出值候选（`theme:` → `default` / `forest` / `dark` /
+  `neutral` / `base`，`look:` → `classic` / `handDrawn`，
+  `layout:` → `dagre` / `elk`）。
 - **语法诊断** —— 利用 Obsidian 内置的 Mermaid 解析器，在出错行显示
   红色波浪线与错误信息（`.mmd` 与 Markdown 代码块均支持）。
 - **导出** —— 将当前图导出为 SVG 或 2 倍 PNG，保存在源文件旁。

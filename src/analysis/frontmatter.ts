@@ -1,0 +1,154 @@
+export interface FrontmatterBlock {
+  /** 0-based line index of the opening `---` marker. */
+  start: number;
+  /** 0-based line index of the closing `---` marker; null while unclosed. */
+  end: number | null;
+}
+
+export type GetLine = (line: number) => string;
+
+/** Leading `--- ... ---` YAML block at the top of a mermaid diagram. */
+export function findFrontmatterBlock(
+  getLine: GetLine,
+  lastLine: number,
+): FrontmatterBlock | null {
+  let first = 0;
+  while (first <= lastLine && getLine(first).trim() === "") first++;
+  if (first > lastLine || getLine(first).trim() !== "---") return null;
+
+  for (let i = first + 1; i <= lastLine; i++) {
+    if (getLine(i).trim() === "---") return { start: first, end: i };
+  }
+  return { start: first, end: null };
+}
+
+/** 0-based line of the first diagram header line after the frontmatter. */
+export function firstHeaderLineAfterFrontmatter(
+  getLine: GetLine,
+  lastLine: number,
+): number {
+  const block = findFrontmatterBlock(getLine, lastLine);
+  const from = block ? (block.end === null ? lastLine + 1 : block.end + 1) : 0;
+  for (let i = from; i <= lastLine; i++) {
+    if (getLine(i).trim() !== "") return i;
+  }
+  return -1;
+}
+
+const CONFIG_SECTION_KEYS = [
+  "theme",
+  "look",
+  "layout",
+  "themeVariables",
+  "flowchart",
+  "sequence",
+  "gantt",
+  "pie",
+  "mindmap",
+  "timeline",
+  "gitGraph",
+  "journey",
+  "quadrantChart",
+];
+
+const THEME_VARIABLE_KEYS = [
+  "primaryColor",
+  "primaryTextColor",
+  "primaryBorderColor",
+  "lineColor",
+  "secondaryColor",
+  "tertiaryColor",
+  "background",
+  "mainBkg",
+  "nodeBorder",
+  "clusterBkg",
+  "titleColor",
+  "edgeLabelBackground",
+  "fontFamily",
+  "fontSize",
+];
+
+const VALUE_OPTIONS: Record<string, string[]> = {
+  theme: ["default", "forest", "dark", "neutral", "base"],
+  look: ["classic", "handDrawn"],
+  layout: ["dagre", "elk"],
+};
+
+export function keyOptionsFor(parentKey: string | null): string[] {
+  if (parentKey === null) return ["title", "config"];
+  if (parentKey === "config") return [...CONFIG_SECTION_KEYS];
+  if (parentKey === "themeVariables") return [...THEME_VARIABLE_KEYS];
+  return [];
+}
+
+export function valueOptionsFor(key: string): string[] {
+  return VALUE_OPTIONS[key] ?? [];
+}
+
+export interface FrontmatterCompletion {
+  kind: "keys" | "values";
+  /** For keys: the enclosing section key (null at the top level). */
+  parentKey: string | null;
+  /** For values: the key whose value is being completed. */
+  key: string;
+  /** Typed prefix of the value (empty right after `key: `). */
+  partial: string;
+}
+
+function indentOf(text: string): number {
+  return text.match(/^[ \t]*/)?.[0].length ?? 0;
+}
+
+function parentKeyBefore(
+  getLine: GetLine,
+  block: FrontmatterBlock,
+  line: number,
+  indent: number,
+): string | null {
+  for (let i = line - 1; i > block.start; i--) {
+    const previous = getLine(i);
+    if (previous.trim() === "") continue;
+    if (indentOf(previous) < indent) {
+      return /^\s*([\w-]+)\s*:/.exec(previous)?.[1] ?? null;
+    }
+  }
+  return null;
+}
+
+/** Completion state when the cursor sits inside the frontmatter block. */
+export function getFrontmatterCompletion(
+  getLine: GetLine,
+  lastLine: number,
+  line: number,
+  ch: number,
+): FrontmatterCompletion | null {
+  const block = findFrontmatterBlock(getLine, lastLine);
+  if (!block) return null;
+  if (line <= block.start) return null;
+  if (block.end !== null && line >= block.end) return null;
+
+  const before = getLine(line).slice(0, ch);
+  const keyValue = /^(\s*)([\w-]+)\s*:\s*([\w-]*)$/.exec(before);
+  if (keyValue) {
+    return {
+      kind: "values",
+      parentKey: parentKeyBefore(getLine, block, line, keyValue[1].length),
+      key: keyValue[2],
+      partial: keyValue[3],
+    };
+  }
+
+  return {
+    kind: "keys",
+    parentKey: parentKeyBefore(getLine, block, line, indentOf(before)),
+    key: "",
+    partial: "",
+  };
+}
+
+export const FRONTMATTER_SNIPPET = [
+  "---",
+  "config:",
+  "  theme: default",
+  "---",
+].join("\n");

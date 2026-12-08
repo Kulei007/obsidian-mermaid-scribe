@@ -1,3 +1,5 @@
+import { firstHeaderLineAfterFrontmatter } from "./frontmatter";
+
 export type SymbolKind =
   | "node"
   | "subgraph"
@@ -17,8 +19,14 @@ export interface MermaidSymbol {
 }
 
 function classifyHeader(code: string): string {
-  const first = code.split("\n").find((line) => line.trim().length > 0) ?? "";
-  const normalized = first.trim().toLowerCase();
+  const lines = code.split("\n");
+  const index = firstHeaderLineAfterFrontmatter(
+    (line) => lines[line] ?? "",
+    lines.length - 1,
+  );
+  if (index < 0) return "generic";
+
+  const normalized = lines[index].trim().toLowerCase();
   if (normalized.startsWith("flowchart") || normalized.startsWith("graph")) {
     return "flowchart";
   }

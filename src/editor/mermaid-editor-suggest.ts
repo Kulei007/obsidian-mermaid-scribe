@@ -16,6 +16,12 @@ import {
   stripQuotePrefix,
 } from "./mermaid-fence";
 import { KEYWORDS } from "./mermaid-completion";
+import {
+  FRONTMATTER_SNIPPET,
+  getFrontmatterCompletion,
+  keyOptionsFor,
+  valueOptionsFor,
+} from "../analysis/frontmatter";
 import type MermaidScribePlugin from "../main";
 
 export interface MermaidSuggestion {
@@ -71,6 +77,34 @@ export class MermaidEditorSuggest extends EditorSuggest<MermaidSuggestion> {
     if (before.trimStart().startsWith("%%")) return null;
     if (!this.findEnclosingFence(editor, file, cursor.line)) return null;
 
+    // Frontmatter config block: complete keys and values (values also pop
+    // right after `key:` thanks to the empty query).
+    const frontmatter = getFrontmatterCompletion(
+      (index) => editor.getLine(index),
+      editor.lineCount() - 1,
+      cursor.line,
+      cursor.ch,
+    );
+    if (frontmatter) {
+      const wordMatch = /[\w-]*$/.exec(before);
+      const fromCh = cursor.ch - (wordMatch?.[0].length ?? 0);
+      return {
+        start: { line: cursor.line, ch: fromCh },
+        end: cursor,
+        query: wordMatch?.[0] ?? "",
+      };
+    }
+
+    // `---` on the first content line suggests the full config block.
+    const dashMatch = /^-{1,3}$/.exec(before);
+    if (dashMatch && this.isFirstContentLine(editor, cursor.line)) {
+      return {
+        start: { line: cursor.line, ch: cursor.ch - dashMatch[0].length },
+        end: cursor,
+        query: dashMatch[0],
+      };
+    }
+
     // Skip label/string areas where word completion is noise.
     // Note: `{` is intentionally not checked because ER crow's-foot notation
     // (e.g. `||--o{`) contains an unmatched brace.
@@ -92,6 +126,54 @@ export class MermaidEditorSuggest extends EditorSuggest<MermaidSuggestion> {
   }
 
   override getSuggestions(context: EditorSuggestContext): MermaidSuggestion[] {
+    const frontmatter = getFrontmatterCompletion(
+      (index) => context.editor.getLine(index),
+      context.editor.lineCount() - 1,
+      context.start.line,
+      context.start.ch + context.query.length,
+    );
+    if (frontmatter) {
+      const partial = context.query.toLowerCase();
+      if (frontmatter.kind === "values") {
+        return valueOptionsFor(frontmatter.key)
+          .filter((value) => !partial || value.toLowerCase().startsWith(partial))
+          .map((value) => ({
+            label: value,
+            display: value,
+            detail: t("completion.frontmatterValue"),
+            matchText: value.toLowerCase(),
+            priority: 10,
+            order: 0,
+          }));
+      }
+      return keyOptionsFor(frontmatter.parentKey)
+        .filter((key) => !partial || key.toLowerCase().startsWith(partial))
+        .map((key, index) => ({
+          label: `${key}:`,
+          display: `${key}:`,
+          detail: t("completion.frontmatterKey"),
+          matchText: key.toLowerCase(),
+          priority: 10,
+          order: index,
+        }));
+    }
+
+    if (
+      /^-{1,3}$/.test(context.query) &&
+      this.isFirstContentLine(context.editor, context.start.line)
+    ) {
+      return [
+        {
+          label: "---",
+          display: t("completion.frontmatterSnippet"),
+          apply: FRONTMATTER_SNIPPET,
+          matchText: "---",
+          priority: 0,
+          order: 0,
+        },
+      ];
+    }
+
     const query = context.query.toLowerCase();
     const lineText = context.editor.getLine(context.start.line);
     const before = lineText
@@ -210,6 +292,13 @@ export class MermaidEditorSuggest extends EditorSuggest<MermaidSuggestion> {
     }
 
     context.editor.replaceRange(insert, context.start, context.end);
+  }
+
+  private isFirstContentLine(editor: Editor, line: number): boolean {
+    for (let i = 0; i < line; i++) {
+      if (editor.getLine(i).trim() !== "") return false;
+    }
+    return true;
   }
 
   private getFences(editor: Editor, file: TFile | null): FenceLines[] {

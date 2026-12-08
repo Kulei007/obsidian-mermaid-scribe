@@ -219,6 +219,14 @@
 }
 
 /* Fenced mermaid token colors in Markdown editors. */
+.mm-frontmatter-marker {
+  color: var(--text-warning);
+}
+
+.mm-frontmatter-key {
+  color: var(--text-accent);
+}
+
 .mm-keyword {
   color: var(--text-accent);
   font-weight: 600;

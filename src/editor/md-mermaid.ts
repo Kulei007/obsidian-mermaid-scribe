@@ -11,6 +11,7 @@ import {
   stripQuotePrefix,
 } from "./mermaid-fence";
 import { mermaidFenceLinter } from "./mermaid-diagnostics";
+import { findFrontmatterBlock } from "../analysis/frontmatter";
 import type { MermaidScribeSettings } from "../settings";
 
 const TOKEN_RE =
@@ -26,6 +27,19 @@ function buildDecorations(view: EditorView): DecorationSet {
 
     const contentFirstLine = fence.contentStartLine + 1; // 1-based
     const contentLastLine = fence.contentEndLine + 1;
+    const contentCount = contentLastLine - contentFirstLine + 1;
+
+    const frontmatter = findFrontmatterBlock(
+      (index) =>
+        stripQuotePrefix(
+          doc.line(contentFirstLine + index).text,
+          fence.quoteDepth,
+        ).rest,
+      contentCount - 1,
+    );
+    const frontmatterEnd =
+      frontmatter?.end ?? (frontmatter ? contentCount - 1 : -1);
+
     let lastLine = 0;
 
     for (const visible of view.visibleRanges) {
@@ -41,6 +55,35 @@ function buildDecorations(view: EditorView): DecorationSet {
         const rawLine = doc.line(lineNo);
         const { prefix, rest } = stripQuotePrefix(rawLine.text, fence.quoteDepth);
         const base = rawLine.from + prefix.length;
+
+        const localLine = lineNo - contentFirstLine;
+        if (
+          frontmatter &&
+          localLine >= frontmatter.start &&
+          localLine <= frontmatterEnd
+        ) {
+          if (
+            localLine === frontmatter.start ||
+            localLine === frontmatter.end
+          ) {
+            ranges.push({
+              from: base,
+              to: base + rest.length,
+              deco: Decoration.mark({ class: "mm-frontmatter-marker" }),
+            });
+            continue;
+          }
+          const keyMatch = /^(\s*)([\w-]+)(\s*:)/.exec(rest);
+          if (keyMatch) {
+            const start = base + keyMatch[1].length;
+            ranges.push({
+              from: start,
+              to: start + keyMatch[2].length,
+              deco: Decoration.mark({ class: "mm-frontmatter-key" }),
+            });
+            continue;
+          }
+        }
 
         for (const match of rest.matchAll(TOKEN_RE)) {
           if (match.index === undefined) continue;
