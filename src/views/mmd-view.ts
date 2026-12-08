@@ -36,7 +36,7 @@ import { mermaidDocumentLinter } from "../editor/mermaid-diagnostics";
 import { extractSymbols, MermaidSymbol } from "../analysis/symbols";
 import { ConfirmReplaceModal } from "../modals/confirm-replace-modal";
 import { ColorPickerModal } from "../modals/color-picker-modal";
-import { detectColorFormat, formatColor } from "../colors";
+import { detectColorFormat, formatColor, formatColorComponents } from "../colors";
 import { t, templateLabel } from "../i18n";
 import type MermaidScribePlugin from "../main";
 
@@ -261,7 +261,8 @@ export class MmdView extends TextFileView {
             override: [
               createMermaidCompletionSource(
                 () => this.getSymbols(),
-                (view, from, to) => this.openColorPicker(view, from, to),
+                (view, from, to, mode) =>
+                  this.openColorPicker(view, from, to, mode),
               ),
             ],
             addToOptions: [
@@ -559,25 +560,43 @@ export class MmdView extends TextFileView {
       line.text.slice(0, selection.from - line.from),
     );
 
-    new ColorPickerModal(this.app, selected, (hex) => {
-      view.dispatch(view.state.replaceSelection(formatColor(hex, format)), {
-        scrollIntoView: true,
-      });
+    new ColorPickerModal(this.app, selected, (hex, alpha) => {
+      const effective = alpha !== undefined && alpha < 1 ? "rgba" : format;
+      view.dispatch(
+        view.state.replaceSelection(formatColor(hex, effective, alpha ?? 1)),
+        { scrollIntoView: true },
+      );
       view.focus();
     }).open();
   }
 
-  private openColorPicker(view: EditorView, from: number, to: number): void {
+  private openColorPicker(
+    view: EditorView,
+    from: number,
+    to: number,
+    mode: "full" | "components",
+  ): void {
     const initial = view.state.sliceDoc(from, to).replace(/^#/, "");
     const line = view.state.doc.lineAt(from);
     const format = detectColorFormat(line.text.slice(0, from - line.from));
 
-    new ColorPickerModal(this.app, initial, (hex) => {
-      const insert = formatColor(hex, format);
-      view.dispatch({
-        changes: { from, to, insert },
-        selection: { anchor: from + insert.length },
-      });
+    new ColorPickerModal(this.app, initial, (hex, alpha) => {
+      if (mode === "components") {
+        const components = formatColorComponents(hex, format, alpha ?? 1);
+        const next = view.state.sliceDoc(to, to + 1);
+        const insert = next === ")" ? components : `${components})`;
+        view.dispatch({
+          changes: { from, to, insert },
+          selection: { anchor: from + insert.length + (next === ")" ? 1 : 0) },
+        });
+      } else {
+        const effective = alpha !== undefined && alpha < 1 ? "rgba" : format;
+        const insert = formatColor(hex, effective, alpha ?? 1);
+        view.dispatch({
+          changes: { from, to, insert },
+          selection: { anchor: from + insert.length },
+        });
+      }
       view.focus();
     }).open();
   }

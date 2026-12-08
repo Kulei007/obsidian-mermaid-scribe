@@ -361,8 +361,9 @@ export default class MermaidScribePlugin extends Plugin {
       editor.getLine(cursor.line).slice(0, cursor.ch),
     );
 
-    new ColorPickerModal(this.app, editor.getSelection(), (hex) => {
-      editor.replaceSelection(formatColor(hex, format));
+    new ColorPickerModal(this.app, editor.getSelection(), (hex, alpha) => {
+      const effective = alpha !== undefined && alpha < 1 ? "rgba" : format;
+      editor.replaceSelection(formatColor(hex, effective, alpha ?? 1));
     }).open();
   }
 

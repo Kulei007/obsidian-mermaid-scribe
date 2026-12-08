@@ -1,7 +1,7 @@
 import { App, Modal, Notice, Setting } from "obsidian";
 import { t } from "../i18n";
 import {
-  normalizeHex,
+  parseColorInput,
   QUICK_FILLS,
   QUICK_STROKES,
   STANDARD_COLORS,
@@ -9,18 +9,24 @@ import {
 
 export class ColorPickerModal extends Modal {
   private value: string;
+  private alpha: number | undefined;
+  private readonly initialText: string | undefined;
+  private confirmed = false;
   private previewEl!: HTMLElement;
   private colorInput!: HTMLInputElement;
-  private hexInput!: HTMLInputElement;
+  private inputEl!: HTMLInputElement;
 
   constructor(
     app: App,
     initial: string | undefined,
-    private readonly onChoose: (hex: string) => void,
+    private readonly onChoose: (hex: string, alpha?: number) => void,
     private readonly onCancel?: () => void,
   ) {
     super(app);
-    this.value = normalizeHex(initial ?? "") ?? "#dae8fc";
+    this.initialText = initial;
+    const parsed = parseColorInput(initial ?? "");
+    this.value = parsed?.hex ?? "#dae8fc";
+    this.alpha = parsed?.alpha;
   }
 
   onOpen(): void {
@@ -29,20 +35,26 @@ export class ColorPickerModal extends Modal {
     contentEl.addClass("mermaid-scribe-color-modal");
     contentEl.createEl("h2", { text: t("color.title") });
 
-    // Current color: preview swatch + hex field + native picker.
+    // Current color: preview swatch + text field + native picker.
     const header = contentEl.createDiv({ cls: "mermaid-scribe-color-header" });
     this.previewEl = header.createDiv({ cls: "mermaid-scribe-color-preview" });
     this.previewEl.style.backgroundColor = this.value;
 
-    this.hexInput = header.createEl("input", {
+    this.inputEl = header.createEl("input", {
       attr: { type: "text", spellcheck: "false" },
       cls: "mermaid-scribe-color-hex",
     });
-    this.hexInput.value = this.value;
-    this.hexInput.addEventListener("input", () => {
-      const normalized = normalizeHex(this.hexInput.value);
-      if (normalized) {
-        this.setValue(normalized, false);
+    this.inputEl.value =
+      this.initialText && parseColorInput(this.initialText)
+        ? this.initialText
+        : this.value;
+    this.inputEl.addEventListener("input", () => {
+      const parsed = parseColorInput(this.inputEl.value);
+      if (parsed) {
+        this.value = parsed.hex;
+        this.alpha = parsed.alpha;
+        this.previewEl.style.backgroundColor = parsed.hex;
+        this.colorInput.value = parsed.hex;
       }
     });
 
@@ -52,7 +64,10 @@ export class ColorPickerModal extends Modal {
     });
     this.colorInput.value = this.value;
     this.colorInput.addEventListener("input", () => {
-      this.setValue(this.colorInput.value, true);
+      this.value = this.colorInput.value;
+      this.alpha = undefined;
+      this.previewEl.style.backgroundColor = this.value;
+      this.inputEl.value = this.value;
     });
 
     // Quick styles (draw.io pastel fills).
@@ -95,30 +110,25 @@ export class ColorPickerModal extends Modal {
           .setButtonText(t("color.insert"))
           .setCta()
           .onClick(() => {
-            const normalized = normalizeHex(this.hexInput.value);
-            if (!normalized) {
+            const parsed = parseColorInput(this.inputEl.value);
+            if (!parsed) {
               new Notice(t("color.invalid"));
               return;
             }
-            this.confirm(normalized);
+            this.confirmed = true;
+            this.close();
+            this.onChoose(parsed.hex, parsed.alpha);
           }),
       );
   }
 
-  private setValue(hex: string, syncInput = true): void {
+  private setValue(hex: string): void {
     this.value = hex;
+    this.alpha = undefined;
     this.previewEl.style.backgroundColor = hex;
     this.colorInput.value = hex;
-    if (syncInput) this.hexInput.value = hex;
+    this.inputEl.value = hex;
   }
-
-  private confirm(hex: string): void {
-    this.confirmed = true;
-    this.close();
-    this.onChoose(hex);
-  }
-
-  private confirmed = false;
 
   onClose(): void {
     this.contentEl.empty();

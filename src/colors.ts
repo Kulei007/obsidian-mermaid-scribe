@@ -88,10 +88,12 @@ export type ColorFormat = "hex" | "rgb" | "rgba";
 
 /**
  * Detects the color notation expected at the cursor: inside an unclosed
- * `rgb(` or `rgba(` (e.g. sequence diagram `rect rgb(...)`) the CSS function
- * form is required, otherwise hex is the default.
+ * `rgb(` or `rgba(`, or right after the sequence-diagram `rect` keyword,
+ * the CSS function form is required; otherwise hex is the default.
  */
 export function detectColorFormat(textBeforeCursor: string): ColorFormat {
+  if (/(?:^|\s)rect\s*$/i.test(textBeforeCursor)) return "rgb";
+
   const lower = textBeforeCursor.toLowerCase();
   const matches: Array<{ index: number; length: number; format: ColorFormat }> = [];
 
@@ -153,4 +155,41 @@ export function formatColorComponents(
   if (!rgb) return hex;
   const base = `${rgb.r}, ${rgb.g}, ${rgb.b}`;
   return format === "rgba" ? `${base}, ${alpha}` : base;
+}
+
+function rgbToHex(r: number, g: number, b: number): string {
+  return `#${[r, g, b]
+    .map((value) => value.toString(16).padStart(2, "0"))
+    .join("")}`;
+}
+
+/**
+ * Parses user input in the color dialog: `#rrggbb`, `#rgb`,
+ * `rgb(r, g, b)`, `rgba(r, g, b, a)` or bare `r, g, b[, a]`.
+ */
+export function parseColorInput(
+  text: string,
+): { hex: string; alpha?: number } | null {
+  const hex = normalizeHex(text);
+  if (hex) return { hex };
+
+  const trimmed = text.trim();
+  const wrapped =
+    /^rgba?\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})\s*(?:,\s*([01](?:\.\d+)?))?\s*\)$/i.exec(
+      trimmed,
+    );
+  const bare =
+    /^(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})(?:\s*,\s*([01](?:\.\d+)?))?$/.exec(
+      trimmed,
+    );
+  const match = wrapped ?? bare;
+  if (!match) return null;
+
+  const components = [Number(match[1]), Number(match[2]), Number(match[3])];
+  if (components.some((value) => value < 0 || value > 255)) return null;
+
+  return {
+    hex: rgbToHex(components[0], components[1], components[2]),
+    alpha: match[4] === undefined ? undefined : Number(match[4]),
+  };
 }

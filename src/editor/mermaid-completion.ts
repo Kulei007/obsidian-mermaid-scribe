@@ -8,6 +8,7 @@ import { DIAGRAM_TEMPLATES } from "../templates";
 import { t, templateLabel } from "../i18n";
 import {
   ColorFormat,
+  detectColorFormat,
   formatColor,
   formatColorComponents,
   PRESET_COLORS,
@@ -18,7 +19,22 @@ export type OpenColorPicker = (
   view: EditorView,
   from: number,
   to: number,
+  mode: "full" | "components",
 ) => void;
+
+function insertComponents(
+  view: EditorView,
+  from: number,
+  to: number,
+  components: string,
+): void {
+  const next = view.state.sliceDoc(to, to + 1);
+  const insert = next === ")" ? components : `${components})`;
+  view.dispatch({
+    changes: { from, to, insert },
+    selection: { anchor: from + insert.length + (next === ")" ? 1 : 0) },
+  });
+}
 
 export const KEYWORDS = [
   "flowchart",
@@ -144,7 +160,8 @@ export function completeMermaid(
   openColorPicker?: OpenColorPicker,
 ): CompletionResult | null {
   // Inside `rgb(` / `rgba(` (e.g. sequence diagram `rect rgb(...)`) the CSS
-  // function form is required; offer swatches that insert the components.
+  // function form is required; offer swatches that insert the components and
+  // close the parenthesis.
   const rgbMatch = context.matchBefore(/rgba?\(\s*$/i);
   if (rgbMatch) {
     const format: ColorFormat = /rgba\(/i.test(rgbMatch.text) ? "rgba" : "rgb";
@@ -153,30 +170,8 @@ export function completeMermaid(
         ({
           label: hex,
           detail: formatColor(hex, format),
-          apply: formatColorComponents(hex, format),
-          color: hex,
-        }) as Completion,
-    );
-    return {
-      from: rgbMatch.to,
-      options,
-      validFor: /^[0-9, .]*$/,
-    };
-  }
-
-  // `#` starts a hex color: offer the draw.io quick-style swatches instead of
-  // keywords, plus an entry that opens the full color picker.
-  const colorMatch = context.matchBefore(/#[0-9a-fA-F]{0,6}$/);
-  if (colorMatch) {
-    const query = colorMatch.text.toLowerCase();
-    const options: Completion[] = PRESET_COLORS.filter((hex) =>
-      hex.startsWith(query),
-    ).map(
-      (hex) =>
-        ({
-          label: hex,
-          detail: t("completion.colorDetail"),
-          apply: hex,
+          apply: (view, _completion, from, to) =>
+            insertComponents(view, from, to, formatColorComponents(hex, format)),
           color: hex,
         }) as Completion,
     );
@@ -185,7 +180,57 @@ export function completeMermaid(
       options.push({
         label: t("color.pickFromHash"),
         detail: t("completion.colorDetail"),
-        apply: (view, _completion, from, to) => openColorPicker(view, from, to),
+        apply: (view, _completion, from, to) =>
+          openColorPicker(view, from, to, "components"),
+      });
+    }
+
+    return {
+      from: rgbMatch.to,
+      options,
+      validFor: /^[0-9, .]*$/,
+    };
+  }
+
+  // `#` starts a hex color: offer the draw.io quick-style swatches instead of
+  // keywords. In contexts that require the CSS function form (after `rect`),
+  // the swatches insert the full rgb()/rgba() call.
+  const colorMatch = context.matchBefore(/#[0-9a-fA-F]{0,6}$/);
+  if (colorMatch) {
+    const query = colorMatch.text.toLowerCase();
+    const line = context.state.doc.lineAt(colorMatch.from);
+    const contextFormat = detectColorFormat(
+      line.text.slice(0, colorMatch.from - line.from),
+    );
+
+    const options: Completion[] = PRESET_COLORS.filter((hex) =>
+      hex.startsWith(query),
+    ).map(
+      (hex) =>
+        ({
+          label: hex,
+          detail: formatColor(hex, contextFormat),
+          color: hex,
+          apply: (view, _completion, from, to) => {
+            const targetLine = view.state.doc.lineAt(from);
+            const format = detectColorFormat(
+              targetLine.text.slice(0, from - targetLine.from),
+            );
+            const insert = formatColor(hex, format);
+            view.dispatch({
+              changes: { from, to, insert },
+              selection: { anchor: from + insert.length },
+            });
+          },
+        }) as Completion,
+    );
+
+    if (openColorPicker) {
+      options.push({
+        label: t("color.pickFromHash"),
+        detail: t("completion.colorDetail"),
+        apply: (view, _completion, from, to) =>
+          openColorPicker(view, from, to, "full"),
       });
     }
 
