@@ -24,7 +24,9 @@ Mermaid Scribe 专注**编辑体验**：渲染交给 Obsidian 内置的 Mermaid 
   块内按键层级补全（`config:` → `theme` / `themeVariables` / …），
   且 `key:` 后立即弹出值候选（`theme:` → `default` / `forest` / `dark` /
   `neutral` / `base`，`look:` → `classic` / `handDrawn`，
-  `layout:` → `dagre` / `elk`）。
+  `layout:` → `dagre` / `elk`）。注意：mermaid 仅在 `theme: base` 时应用
+  `themeVariables`，与其他主题同时使用会得到警告；sequence 图的箭头颜色用
+  `signalColor`、生命线用 `actorLineColor`（`lineColor` 不影响它们）。
 - **语法诊断** —— 利用 Obsidian 内置的 Mermaid 解析器，在出错行显示
   红色波浪线与错误信息（`.mmd` 与 Markdown 代码块均支持）。
 - **导出** —— 将当前图导出为 SVG 或 2 倍 PNG，保存在源文件旁。

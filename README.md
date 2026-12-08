@@ -28,7 +28,10 @@ vault.
   keys complete by level (`config:` → `theme` / `themeVariables` / …), and
   value candidates pop up right after `key:` (`theme:` → `default` /
   `forest` / `dark` / `neutral` / `base`, `look:` → `classic` / `handDrawn`,
-  `layout:` → `dagre` / `elk`).
+  `layout:` → `dagre` / `elk`). Note: mermaid only applies `themeVariables`
+  when `theme` is `base` — the plugin warns when they are combined with
+  another theme. For sequence diagrams the arrows use `signalColor` and the
+  lifelines `actorLineColor` (`lineColor` does not affect them).
 - **Diagnostics** — Mermaid parse errors are underlined at the offending line
   using the Mermaid library bundled with Obsidian.
 - **Export** — save the current diagram as SVG or 2x PNG next to the source file.

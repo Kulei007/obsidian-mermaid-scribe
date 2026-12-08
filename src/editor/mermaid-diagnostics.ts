@@ -1,6 +1,8 @@
 import { Diagnostic, linter } from "@codemirror/lint";
 import type { Text } from "@codemirror/state";
 import { getMermaidFences, stripQuotePrefix } from "./mermaid-fence";
+import { findThemeVariablesMisuse } from "../analysis/frontmatter";
+import { t } from "../i18n";
 
 interface MermaidGlobal {
   parse?: (text: string) => unknown;
@@ -75,6 +77,19 @@ function lineDiagnostic(doc: Text, lineNo: number, message: string): Diagnostic 
   return { from: line.from, to: line.to, severity: "error", message };
 }
 
+function themeWarningDiagnostic(
+  doc: Text,
+  lineIndex0: number,
+): Diagnostic {
+  const line = doc.line(clamp(lineIndex0 + 1, 1, doc.lines));
+  return {
+    from: line.from,
+    to: line.to,
+    severity: "warning",
+    message: t("diagnostics.themeVariablesRequiresBase"),
+  };
+}
+
 const LINT_DELAY_MS = 500;
 
 /** Whole-document linter for `.mmd` views. */
@@ -85,10 +100,22 @@ export function mermaidDocumentLinter() {
       const code = doc.toString();
       if (!code.trim()) return [];
 
-      const failure = await parseWithError(code);
-      if (!failure) return [];
+      const diagnostics: Diagnostic[] = [];
 
-      return [lineDiagnostic(doc, failure.line ?? 1, failure.message)];
+      const themeMisuse = findThemeVariablesMisuse(
+        (index) => doc.line(index + 1).text,
+        doc.lines - 1,
+      );
+      if (themeMisuse) {
+        diagnostics.push(themeWarningDiagnostic(doc, themeMisuse.line));
+      }
+
+      const failure = await parseWithError(code);
+      if (failure) {
+        diagnostics.push(lineDiagnostic(doc, failure.line ?? 1, failure.message));
+      }
+
+      return diagnostics;
     },
     { delay: LINT_DELAY_MS },
   );
@@ -107,6 +134,14 @@ export function mermaidFenceLinter() {
         const codeLines: string[] = [];
         for (let lineNo = fence.contentStartLine + 1; lineNo <= fence.contentEndLine + 1; lineNo++) {
           codeLines.push(stripQuotePrefix(doc.line(lineNo).text, fence.quoteDepth).rest);
+        }
+
+        const themeMisuse = findThemeVariablesMisuse(
+          (index) => codeLines[index] ?? "",
+          codeLines.length - 1,
+        );
+        if (themeMisuse) {
+          diagnostics.push(themeWarningDiagnostic(doc, fence.contentStartLine + themeMisuse.line + 1));
         }
 
         const code = codeLines.join("\n");

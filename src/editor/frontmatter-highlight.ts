@@ -6,7 +6,7 @@ import {
   ViewPlugin,
   ViewUpdate,
 } from "@codemirror/view";
-import { findFrontmatterBlock } from "../analysis/frontmatter";
+import { findFrontmatterBlock, firstHeaderLineAfterFrontmatter } from "../analysis/frontmatter";
 
 function buildDecorations(view: EditorView): DecorationSet {
   const doc = view.state.doc;
@@ -35,6 +35,25 @@ function buildDecorations(view: EditorView): DecorationSet {
         from: start,
         to: start + keyMatch[2].length,
         deco: Decoration.mark({ class: "mm-frontmatter-key" }),
+      });
+    }
+  }
+
+  // The Lezer grammar starts at line 1, so the diagram header right after the
+  // block is not recognized as a keyword; highlight it manually.
+  const headerIndex = firstHeaderLineAfterFrontmatter(
+    (line) => doc.line(line + 1).text,
+    doc.lines - 1,
+  );
+  if (headerIndex >= 0) {
+    const line = doc.line(headerIndex + 1);
+    const headerMatch = /^(\s*)(\S+)/.exec(line.text);
+    if (headerMatch) {
+      const start = line.from + headerMatch[1].length;
+      ranges.push({
+        from: start,
+        to: start + headerMatch[2].length,
+        deco: Decoration.mark({ class: "mm-keyword" }),
       });
     }
   }

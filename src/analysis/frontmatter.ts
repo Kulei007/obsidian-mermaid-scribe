@@ -61,11 +61,30 @@ const THEME_VARIABLE_KEYS = [
   "background",
   "mainBkg",
   "nodeBorder",
+  "nodeTextColor",
   "clusterBkg",
+  "clusterBorder",
+  "defaultLinkColor",
   "titleColor",
   "edgeLabelBackground",
   "fontFamily",
   "fontSize",
+  "signalColor",
+  "signalTextColor",
+  "actorBkg",
+  "actorBorder",
+  "actorTextColor",
+  "actorLineColor",
+  "noteBkgColor",
+  "noteBorderColor",
+  "noteTextColor",
+  "activationBkgColor",
+  "activationBorderColor",
+  "labelBoxBkgColor",
+  "labelBoxBorderColor",
+  "labelTextColor",
+  "loopTextColor",
+  "sequenceNumberColor",
 ];
 
 const VALUE_OPTIONS: Record<string, string[]> = {
@@ -152,3 +171,42 @@ export const FRONTMATTER_SNIPPET = [
   "  theme: default",
   "---",
 ].join("\n");
+
+export interface ThemeVariablesMisuse {
+  /** 0-based line of the `theme:` value, or of `themeVariables:` when unset. */
+  line: number;
+}
+
+/**
+ * mermaid only applies `themeVariables` when `theme` is `base`; any other
+ * theme ignores them. Returns the line to flag, or null when it is fine.
+ */
+export function findThemeVariablesMisuse(
+  getLine: GetLine,
+  lastLine: number,
+): ThemeVariablesMisuse | null {
+  const block = findFrontmatterBlock(getLine, lastLine);
+  if (!block) return null;
+
+  const end = block.end ?? lastLine;
+  let themeLine = -1;
+  let themeValue: string | null = null;
+  let variablesLine = -1;
+
+  for (let i = block.start + 1; i < end; i++) {
+    const text = getLine(i);
+    const theme = /^\s*theme\s*:\s*["']?([\w-]+)["']?\s*$/.exec(text);
+    if (theme && themeLine < 0) {
+      themeLine = i;
+      themeValue = theme[1].toLowerCase();
+    }
+    if (variablesLine < 0 && /^\s*themeVariables\s*:\s*$/.test(text)) {
+      variablesLine = i;
+    }
+  }
+
+  if (variablesLine < 0) return null;
+  if (themeValue === "base") return null;
+
+  return { line: themeLine >= 0 ? themeLine : variablesLine };
+}

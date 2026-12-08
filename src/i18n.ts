@@ -60,6 +60,8 @@ const EN = {
 
   "embed.missing": "Could not find {path}.",
   "embed.empty": "Diagram is empty.",
+  "diagnostics.themeVariablesRequiresBase":
+    'themeVariables only take effect when theme is "base".',
 
   "settings.takeOver.name": "Take over .mmd and .mermaid files",
   "settings.takeOver.desc":
@@ -149,6 +151,8 @@ const ZH_CN: Record<MessageKey, string> = {
 
   "embed.missing": "找不到 {path}。",
   "embed.empty": "图为空。",
+  "diagnostics.themeVariablesRequiresBase":
+    "themeVariables 仅在 theme: base 时生效。",
 
   "settings.takeOver.name": "接管 .mmd 与 .mermaid 文件",
   "settings.takeOver.desc":
