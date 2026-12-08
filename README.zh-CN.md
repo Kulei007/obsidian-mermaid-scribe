@@ -21,7 +21,8 @@ Mermaid Scribe 专注**编辑体验**：渲染交给 Obsidian 内置的 Mermaid 
 - **语法诊断** —— 利用 Obsidian 内置的 Mermaid 解析器，在出错行显示
   红色波浪线与错误信息（`.mmd` 与 Markdown 代码块均支持）。
 - **导出** —— 将当前图导出为 SVG 或 2 倍 PNG，保存在源文件旁。
-- **嵌入** —— 笔记中 `![[diagram.mmd]]` 在阅读视图渲染为图。
+- **嵌入** —— 笔记中 `![[diagram.mmd]]` 在实时预览与阅读视图中渲染为图，
+  图文件修改后自动刷新。
 - **设置页双语** —— 设置界面跟随 Obsidian 界面语言（简体中文 / English）。
 - **命令**
   - `Insert Mermaid diagram`：选择图类型并插入模板。
@@ -57,15 +58,22 @@ Mermaid Scribe 专注**编辑体验**：渲染交给 Obsidian 内置的 Mermaid 
 
 设置界面跟随 Obsidian 界面语言（简体中文 / English），随应用语言自动切换。
 
+## 与其他 Mermaid 插件共存
+
+同一时间只应有一个插件接管 `.mmd` / `.mermaid` 扩展名。
+
+- 若安装了 *Mermaid View*（或类似插件），请在本插件与对方之间**只保留一处**接管。
+- 交还扩展名：关闭本插件的「接管 .mmd 与 .mermaid 文件」并重载插件，
+  对方插件即可重新接管；若仍无反应，请重启 Obsidian。
+- 本插件接管时，嵌入（`![[diagram.mmd]]`）与语法诊断不受接管开关影响，
+  始终可用。
+
 ## 兼容性
 
 - 渲染复用 Obsidian 内置 Mermaid，不打包 Mermaid 副本，
   预览效果与主题跟随 Obsidian 自身渲染。
-- 如同时安装接管 `.mmd` 的其他插件（例如 *Mermaid View*），
-  请只让其中一个插件接管；在本插件关闭接管并 Reload 后，
-  扩展名会交还其他插件。
-- `![[diagram.mmd]]` 嵌入在**阅读视图**渲染；实时预览（Live Preview）中
-  该嵌入保持文件引用形式（Obsidian 对非图片嵌入的原生行为）。
+- `![[diagram.mmd]]` 嵌入在实时预览与阅读视图中均可渲染，
+  修改图文件后嵌入会自动刷新。
 - 语法诊断依赖 Obsidian 向插件暴露的 `window.mermaid`。若未来版本移除该接口，
   诊断会自动降级为仅显示预览错误。
 

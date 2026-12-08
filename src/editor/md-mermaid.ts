@@ -1,5 +1,4 @@
-import { EditorState, Extension } from "@codemirror/state";
-import { CompletionContext, CompletionResult } from "@codemirror/autocomplete";
+import { Extension } from "@codemirror/state";
 import {
   Decoration,
   DecorationSet,
@@ -8,13 +7,9 @@ import {
   ViewUpdate,
 } from "@codemirror/view";
 import {
-  findMermaidFenceAt,
   getCachedMermaidFences,
-  isInMermaidContent,
   stripQuotePrefix,
 } from "./mermaid-fence";
-import { completeMermaid } from "./mermaid-completion";
-import { extractSymbols } from "../analysis/symbols";
 import { mermaidFenceLinter } from "./mermaid-diagnostics";
 import type { MermaidScribeSettings } from "../settings";
 
@@ -74,31 +69,14 @@ function buildDecorations(view: EditorView): DecorationSet {
   );
 }
 
-function fenceCompletionSource(
-  context: CompletionContext,
-): CompletionResult | null {
-  const fence = findMermaidFenceAt(context.state.doc, context.pos);
-  if (!fence || fence.contentStartLine > fence.contentEndLine) {
-    return completeMermaid(context);
-  }
-
-  const lines: string[] = [];
-  for (
-    let lineNo = fence.contentStartLine + 1;
-    lineNo <= fence.contentEndLine + 1;
-    lineNo++
-  ) {
-    lines.push(stripQuotePrefix(context.state.doc.line(lineNo).text, fence.quoteDepth).rest);
-  }
-
-  return completeMermaid(context, extractSymbols(lines.join("\n")));
-}
-
 /**
  * Editor extension for Markdown notes:
  * - lightweight, fenced-block-only syntax highlighting (visible ranges only)
- * - scoped completion source (keywords, arrows, templates and document symbols)
  * - Mermaid parse diagnostics mapped back to fence lines
+ *
+ * Completion inside fences is handled by MermaidEditorSuggest (the EditorSuggest
+ * API), because Obsidian's Markdown editor does not consume CodeMirror
+ * `languageData` autocomplete sources.
  */
 export function mdMermaidSupport(
   getSettings: () => MermaidScribeSettings,
@@ -128,14 +106,5 @@ export function mdMermaidSupport(
     },
   );
 
-  return [
-    highlighter,
-    mermaidFenceLinter(),
-    EditorState.languageData.of((state, pos) => {
-      if (!getSettings().mdCompletionEnabled) return [];
-      return isInMermaidContent(state, pos)
-        ? [{ autocomplete: fenceCompletionSource }]
-        : [];
-    }),
-  ];
+  return [highlighter, mermaidFenceLinter()];
 }

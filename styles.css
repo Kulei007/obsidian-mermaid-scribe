@@ -86,6 +86,15 @@
   color: var(--text-muted);
 }
 
+.mermaid-scribe-suggest-title {
+  font-weight: 500;
+}
+
+.mermaid-scribe-suggest-detail {
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+}
+
 /* Fenced mermaid token colors in Markdown editors. */
 .mm-keyword {
   color: var(--text-accent);
@@ -106,6 +115,20 @@
 }
 
 @media (max-width: 720px) {
+  .mermaid-scribe-toolbar {
+    flex-wrap: wrap;
+  }
+
+  .mermaid-scribe-toolbar select,
+  .mermaid-scribe-toolbar button {
+    min-height: 44px;
+  }
+
+  .mermaid-scribe-toolbar select {
+    flex: 1 1 100%;
+    max-width: none;
+  }
+
   .mermaid-scribe-split {
     flex-direction: column;
   }
@@ -114,5 +137,9 @@
     flex: 1 1 50%;
     border-right: none;
     border-bottom: 1px solid var(--background-modifier-border);
+  }
+
+  .mermaid-scribe-preview {
+    padding: 8px;
   }
 }

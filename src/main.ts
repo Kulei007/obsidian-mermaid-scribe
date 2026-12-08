@@ -1,4 +1,4 @@
-import { Editor, MarkdownRenderer, Notice, Plugin, normalizePath } from "obsidian";
+import { Editor, MarkdownRenderer, Notice, Plugin, normalizePath, TFile } from "obsidian";
 import { MmdView, VIEW_TYPE_MMD } from "./views/mmd-view";
 import { DiagramTypeModal } from "./modals/diagram-type-modal";
 import {
@@ -8,6 +8,7 @@ import {
   findTemplateByHeader,
 } from "./templates";
 import { mdMermaidSupport } from "./editor/md-mermaid";
+import { MermaidEditorSuggest } from "./editor/mermaid-editor-suggest";
 import {
   canonicalQuotePrefix,
   scanMermaidFences,
@@ -19,6 +20,7 @@ import {
   MermaidScribeSettings,
 } from "./settings";
 import { t } from "./i18n";
+import { MermaidEmbed } from "./embeds/mmd-embed";
 
 const MMD_EXTENSIONS = ["mmd", "mermaid"];
 
@@ -31,9 +33,27 @@ interface PluginManagerLike {
   enablePlugin?: (id: string) => Promise<void>;
 }
 
+interface EmbedContextLike {
+  containerEl?: HTMLElement;
+  el?: HTMLElement;
+  sourcePath?: string;
+}
+
+type EmbedCreatorLike = (context: EmbedContextLike, file: TFile) => MermaidEmbed;
+
+interface EmbedRegistryLike {
+  registerExtension?: (extension: string, creator: EmbedCreatorLike) => void;
+  registerExtensions?: (extensions: string[], creator: EmbedCreatorLike) => void;
+  unregisterExtension?: (extension: string) => void;
+  unregisterExtensions?: (extensions: string[]) => void;
+}
+
 export default class MermaidScribePlugin extends Plugin {
   settings: MermaidScribeSettings = { ...DEFAULT_SETTINGS };
   private extensionsRegistered = false;
+  private embedRegistry: EmbedRegistryLike | null = null;
+  private embedMode: "registerExtensions" | "registerExtension" | "postprocessor" =
+    "postprocessor";
 
   get isTakingOverMmdExtensions(): boolean {
     return this.extensionsRegistered;
@@ -51,6 +71,7 @@ export default class MermaidScribePlugin extends Plugin {
 
     // Markdown editor enhancements are scoped to ```mermaid fences only.
     this.registerEditorExtension(mdMermaidSupport(() => this.settings));
+    this.registerEditorSuggest(new MermaidEditorSuggest(this));
 
     this.registerMmdEmbeds();
 
@@ -79,6 +100,20 @@ export default class MermaidScribePlugin extends Plugin {
 
   onunload(): void {
     this.app.workspace.detachLeavesOfType(VIEW_TYPE_MMD);
+    if (this.embedRegistry) {
+      try {
+        if (typeof this.embedRegistry.unregisterExtensions === "function") {
+          this.embedRegistry.unregisterExtensions(MMD_EXTENSIONS);
+        } else if (typeof this.embedRegistry.unregisterExtension === "function") {
+          for (const extension of MMD_EXTENSIONS) {
+            this.embedRegistry.unregisterExtension(extension);
+          }
+        }
+      } catch {
+        // Ignore unregister failures on shutdown.
+      }
+      this.embedRegistry = null;
+    }
   }
 
   async loadSettings(): Promise<void> {
@@ -146,16 +181,69 @@ export default class MermaidScribePlugin extends Plugin {
   }
 
   private registerMmdEmbeds(): void {
+    const registry = (this.app as unknown as { embedRegistry?: EmbedRegistryLike })
+      .embedRegistry;
+
+    const creator: EmbedCreatorLike = (context, file) => {
+      const containerEl = context.containerEl ?? context.el;
+      if (!containerEl) {
+        throw new Error("Mermaid Scribe: embed container is unavailable.");
+      }
+      containerEl.dataset.mermaidScribe = "done";
+      return new MermaidEmbed(this, containerEl, file);
+    };
+
+    if (registry) {
+      try {
+        if (typeof registry.registerExtensions === "function") {
+          try {
+            registry.unregisterExtensions?.(MMD_EXTENSIONS);
+          } catch {
+            // Ignore stale registrations from a previous session.
+          }
+          registry.registerExtensions(MMD_EXTENSIONS, creator);
+          this.embedRegistry = registry;
+          this.embedMode = "registerExtensions";
+        } else if (typeof registry.registerExtension === "function") {
+          for (const extension of MMD_EXTENSIONS) {
+            try {
+              registry.unregisterExtension?.(extension);
+            } catch {
+              // Ignore stale registrations from a previous session.
+            }
+            registry.registerExtension(extension, creator);
+          }
+          this.embedRegistry = registry;
+          this.embedMode = "registerExtension";
+        }
+      } catch (error) {
+        console.error("Mermaid Scribe: failed to register embed extensions", error);
+        this.embedRegistry = null;
+        this.embedMode = "postprocessor";
+      }
+    }
+
+    // Diagnostics for support requests: devtools will show which path is active.
+    console.info(`Mermaid Scribe: embed rendering mode = ${this.embedMode}`);
+
+    // Safety net for reading view; also the only path on Obsidian versions
+    // without the embed registry. Obsidian's generic embed fallback may
+    // overwrite post-processor output, so the registry path above is primary.
     this.registerMarkdownPostProcessor(async (el, ctx) => {
       const embeds = Array.from(
         el.querySelectorAll<HTMLElement>(".internal-embed"),
       );
 
       for (const embed of embeds) {
-        const rawSrc = embed.getAttribute("src") ?? "";
+        const rawSrc =
+          embed.getAttribute("src") ??
+          embed.getAttribute("data-src") ??
+          embed.getAttribute("alt") ??
+          "";
         const linkpath = rawSrc.split("#")[0].split("|")[0].trim();
         if (!/\.(mmd|mermaid)$/i.test(linkpath)) continue;
         if (embed.dataset.mermaidScribe === "done") continue;
+        if (embed.querySelector(".mermaid-scribe-embed-content")) continue;
         embed.dataset.mermaidScribe = "done";
 
         embed.empty();

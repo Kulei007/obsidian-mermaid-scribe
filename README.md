@@ -24,7 +24,8 @@ vault.
 - **Diagnostics** — Mermaid parse errors are underlined at the offending line
   using the Mermaid library bundled with Obsidian.
 - **Export** — save the current diagram as SVG or 2x PNG next to the source file.
-- **Embeds** — `![[diagram.mmd]]` renders the diagram in reading view.
+- **Embeds** — `![[diagram.mmd]]` renders in Live Preview and reading view,
+  and refreshes automatically when the diagram file changes.
 - **Localized settings** — the settings UI follows Obsidian's language
   (English and Simplified Chinese).
 - **Commands**
@@ -60,15 +61,24 @@ Add `Kulei007/obsidian-mermaid-scribe` in [BRAT](https://github.com/TfTHacker/ob
 The settings UI follows Obsidian's interface language (English or Simplified
 Chinese) and switches automatically with the app language.
 
+## Coexistence with other Mermaid plugins
+
+Only one plugin should own the `.mmd` / `.mermaid` extensions at a time.
+
+- If *Mermaid View* (or a similar plugin) is installed, keep takeover enabled in
+  **either** this plugin **or** the other one — not both.
+- To hand the extensions back: turn off **Take over .mmd and .mermaid files** in
+  this plugin and reload it. The other plugin can then claim the extensions;
+  restart Obsidian if it still does not react.
+- When this plugin owns the files, embeds (`![[diagram.mmd]]`) and syntax
+  diagnostics keep working regardless of the takeover setting.
+
 ## Compatibility
 
 - Rendering uses Obsidian's built-in Mermaid; no Mermaid copy is bundled, so
   previews match Obsidian's own rendering and theme.
-- If another plugin (for example *Mermaid View*) also takes over `.mmd` files,
-  keep the takeover enabled in only one of them. Turning takeover off in this
-  plugin and reloading hands the extensions back.
-- `![[diagram.mmd]]` embeds render in **reading view**. In Live Preview the
-  embed stays a file reference (Obsidian's native behavior for non-image files).
+- `![[diagram.mmd]]` embeds render in both Live Preview and reading view, and
+  refresh automatically when the diagram file is modified.
 - Syntax diagnostics depend on `window.mermaid`, which Obsidian exposes to
   plugins. If a future Obsidian version removes it, diagnostics degrade to
   preview error messages only.

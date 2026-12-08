@@ -7,7 +7,7 @@ import { DIAGRAM_TEMPLATES } from "../templates";
 import { t, templateLabel } from "../i18n";
 import type { MermaidSymbol, SymbolKind } from "../analysis/symbols";
 
-const KEYWORDS = [
+export const KEYWORDS = [
   "flowchart",
   "graph",
   "sequenceDiagram",
