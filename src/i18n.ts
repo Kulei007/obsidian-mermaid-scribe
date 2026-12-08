@@ -62,6 +62,10 @@ const EN = {
   "embed.empty": "Diagram is empty.",
   "diagnostics.themeVariablesRequiresBase":
     'themeVariables only take effect when theme is "base".',
+  "diagnostics.frontmatterQuoteColor":
+    'Values starting with "#" are treated as YAML comments; wrap them in quotes, like "#d5e8d4".',
+  "diagnostics.frontmatterUnbalancedQuote":
+    "Missing closing quote in this value.",
 
   "settings.takeOver.name": "Take over .mmd and .mermaid files",
   "settings.takeOver.desc":
@@ -153,6 +157,9 @@ const ZH_CN: Record<MessageKey, string> = {
   "embed.empty": "图为空。",
   "diagnostics.themeVariablesRequiresBase":
     "themeVariables 仅在 theme: base 时生效。",
+  "diagnostics.frontmatterQuoteColor":
+    "以 # 开头的值会被 YAML 当作注释，请用引号包裹，如 \"#d5e8d4\"。",
+  "diagnostics.frontmatterUnbalancedQuote": "值的引号未闭合。",
 
   "settings.takeOver.name": "接管 .mmd 与 .mermaid 文件",
   "settings.takeOver.desc":

@@ -24,7 +24,9 @@ Mermaid Scribe 专注**编辑体验**：渲染交给 Obsidian 内置的 Mermaid 
   块内按键层级补全（`config:` → `theme` / `themeVariables` / …），
   且 `key:` 后立即弹出值候选（`theme:` → `default` / `forest` / `dark` /
   `neutral` / `base`，`look:` → `classic` / `handDrawn`，
-  `layout:` → `dagre` / `elk`）。注意：mermaid 仅在 `theme: base` 时应用
+  `layout:` → `dagre` / `elk`）。在块内行上按 `Tab` 可弹出键候选；
+  以 `#` 开头的值会被 YAML 当作注释，必须加引号——未加引号时会给出警告。
+  注意：mermaid 仅在 `theme: base` 时应用
   `themeVariables`，与其他主题同时使用会得到警告；sequence 图的箭头颜色用
   `signalColor`、生命线用 `actorLineColor`（`lineColor` 不影响它们）。
 - **语法诊断** —— 利用 Obsidian 内置的 Mermaid 解析器，在出错行显示

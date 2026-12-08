@@ -11,6 +11,8 @@ import {
 import { mdMermaidSupport } from "./editor/md-mermaid";
 import { MermaidEditorSuggest } from "./editor/mermaid-editor-suggest";
 import { mdColorKeymap } from "./editor/color-keymap";
+import { createFrontmatterTabSupport } from "./editor/frontmatter-tab";
+import { isInMermaidContent } from "./editor/mermaid-fence";
 import {
   canonicalQuotePrefix,
   scanMermaidFences,
@@ -79,6 +81,12 @@ export default class MermaidScribePlugin extends Plugin {
     // Markdown editor enhancements are scoped to ```mermaid fences only.
     this.registerEditorExtension(mdMermaidSupport(() => this.settings));
     this.registerEditorExtension(mdColorKeymap(this));
+    this.registerEditorExtension(
+      createFrontmatterTabSupport(
+        (view, pos) => isInMermaidContent(view.state, pos),
+        true,
+      ),
+    );
     this.registerEditorSuggest(new MermaidEditorSuggest(this));
 
     this.registerMmdEmbeds();

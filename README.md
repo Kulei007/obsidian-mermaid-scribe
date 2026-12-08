@@ -28,7 +28,10 @@ vault.
   keys complete by level (`config:` → `theme` / `themeVariables` / …), and
   value candidates pop up right after `key:` (`theme:` → `default` /
   `forest` / `dark` / `neutral` / `base`, `look:` → `classic` / `handDrawn`,
-  `layout:` → `dagre` / `elk`). Note: mermaid only applies `themeVariables`
+  `layout:` → `dagre` / `elk`). Press `Tab` on a line inside the block to
+  open the key candidates. Values starting with `#` are treated as YAML
+  comments, so they need quotes — the editor warns when they are missing.
+  Note: mermaid only applies `themeVariables`
   when `theme` is `base` — the plugin warns when they are combined with
   another theme. For sequence diagrams the arrows use `signalColor` and the
   lifelines `actorLineColor` (`lineColor` does not affect them).

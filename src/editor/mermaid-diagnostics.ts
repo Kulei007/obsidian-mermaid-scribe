@@ -1,7 +1,11 @@
 import { Diagnostic, linter } from "@codemirror/lint";
 import type { Text } from "@codemirror/state";
 import { getMermaidFences, stripQuotePrefix } from "./mermaid-fence";
-import { findThemeVariablesMisuse } from "../analysis/frontmatter";
+import {
+  findThemeVariablesMisuse,
+  findValueQuoteIssues,
+  FrontmatterQuoteIssueKind,
+} from "../analysis/frontmatter";
 import { t } from "../i18n";
 
 interface MermaidGlobal {
@@ -90,6 +94,24 @@ function themeWarningDiagnostic(
   };
 }
 
+function quoteWarningDiagnostic(
+  doc: Text,
+  lineIndex0: number,
+  kind: FrontmatterQuoteIssueKind,
+): Diagnostic {
+  const line = doc.line(clamp(lineIndex0 + 1, 1, doc.lines));
+  return {
+    from: line.from,
+    to: line.to,
+    severity: "warning",
+    message: t(
+      kind === "quote-color"
+        ? "diagnostics.frontmatterQuoteColor"
+        : "diagnostics.frontmatterUnbalancedQuote",
+    ),
+  };
+}
+
 const LINT_DELAY_MS = 500;
 
 /** Whole-document linter for `.mmd` views. */
@@ -108,6 +130,13 @@ export function mermaidDocumentLinter() {
       );
       if (themeMisuse) {
         diagnostics.push(themeWarningDiagnostic(doc, themeMisuse.line));
+      }
+
+      for (const issue of findValueQuoteIssues(
+        (index) => doc.line(index + 1).text,
+        doc.lines - 1,
+      )) {
+        diagnostics.push(quoteWarningDiagnostic(doc, issue.line, issue.kind));
       }
 
       const failure = await parseWithError(code);
@@ -142,6 +171,15 @@ export function mermaidFenceLinter() {
         );
         if (themeMisuse) {
           diagnostics.push(themeWarningDiagnostic(doc, fence.contentStartLine + themeMisuse.line + 1));
+        }
+
+        for (const issue of findValueQuoteIssues(
+          (index) => codeLines[index] ?? "",
+          codeLines.length - 1,
+        )) {
+          diagnostics.push(
+            quoteWarningDiagnostic(doc, fence.contentStartLine + issue.line + 1, issue.kind),
+          );
         }
 
         const code = codeLines.join("\n");

@@ -35,6 +35,7 @@ import { createMermaidCompletionSource } from "../editor/mermaid-completion";
 import { createColorKeymap } from "../editor/color-keymap";
 import { frontmatterHighlighting } from "../editor/frontmatter-highlight";
 import { frontmatterValueTrigger } from "../editor/frontmatter-trigger";
+import { createFrontmatterTabSupport } from "../editor/frontmatter-tab";
 import {
   findFrontmatterBlock,
   firstHeaderLineAfterFrontmatter,
@@ -271,6 +272,7 @@ export class MmdView extends TextFileView {
           foldByIndent(),
           frontmatterHighlighting(),
           frontmatterValueTrigger(),
+          createFrontmatterTabSupport(() => true, false),
           autocompletion({
             override: [createMermaidCompletionSource(() => this.getSymbols())],
           }),

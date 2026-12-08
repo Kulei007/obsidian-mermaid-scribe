@@ -7,6 +7,7 @@ import { DIAGRAM_TEMPLATES } from "../templates";
 import { t, templateLabel } from "../i18n";
 import {
   FRONTMATTER_SNIPPET,
+  FrontmatterCompletion,
   getFrontmatterCompletion,
   keyOptionsFor,
   valueOptionsFor,
@@ -131,6 +132,53 @@ function symbolOptions(symbols: MermaidSymbol[]): Completion[] {
   return options;
 }
 
+function buildFrontmatterResult(
+  context: CompletionContext,
+  frontmatter: FrontmatterCompletion,
+): CompletionResult | null {
+  const word = context.matchBefore(/[\w-]*/);
+  const from = word ? word.from : context.pos;
+  const options: Completion[] = [];
+
+  if (frontmatter.kind === "values") {
+    const partial = frontmatter.partial.toLowerCase();
+    for (const value of valueOptionsFor(frontmatter.key)) {
+      if (partial && !value.toLowerCase().startsWith(partial)) continue;
+      options.push({
+        label: value,
+        detail: t("completion.frontmatterValue"),
+      });
+    }
+  } else {
+    for (const key of keyOptionsFor(frontmatter.parentKey)) {
+      options.push({
+        label: `${key}:`,
+        detail: t("completion.frontmatterKey"),
+      });
+    }
+  }
+
+  return options.length > 0
+    ? { from, options, validFor: /^[\w-]*$/ }
+    : null;
+}
+
+/** Standalone source for the frontmatter block (used by the Tab trigger). */
+export function frontmatterCompletion(
+  context: CompletionContext,
+): CompletionResult | null {
+  const doc = context.state.doc;
+  const lineObj = doc.lineAt(context.pos);
+  const frontmatter = getFrontmatterCompletion(
+    (index) => doc.line(index + 1).text,
+    doc.lines - 1,
+    lineObj.number - 1,
+    context.pos - lineObj.from,
+  );
+  if (!frontmatter) return null;
+  return buildFrontmatterResult(context, frontmatter);
+}
+
 export function completeMermaid(
   context: CompletionContext,
   symbols: MermaidSymbol[] = [],
@@ -148,31 +196,7 @@ export function completeMermaid(
     context.pos - lineObj.from,
   );
   if (frontmatter) {
-    const word = context.matchBefore(/[\w-]*/);
-    const from = word ? word.from : context.pos;
-    const options: Completion[] = [];
-
-    if (frontmatter.kind === "values") {
-      const partial = frontmatter.partial.toLowerCase();
-      for (const value of valueOptionsFor(frontmatter.key)) {
-        if (partial && !value.toLowerCase().startsWith(partial)) continue;
-        options.push({
-          label: value,
-          detail: t("completion.frontmatterValue"),
-        });
-      }
-    } else {
-      for (const key of keyOptionsFor(frontmatter.parentKey)) {
-        options.push({
-          label: `${key}:`,
-          detail: t("completion.frontmatterKey"),
-        });
-      }
-    }
-
-    return options.length > 0
-      ? { from, options, validFor: /^[\w-]*$/ }
-      : null;
+    return buildFrontmatterResult(context, frontmatter);
   }
 
   // Typing `---` on the first content line offers the full config block.

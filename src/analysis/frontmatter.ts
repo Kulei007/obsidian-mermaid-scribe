@@ -175,9 +175,7 @@ export const FRONTMATTER_SNIPPET = [
 export interface ThemeVariablesMisuse {
   /** 0-based line of the `theme:` value, or of `themeVariables:` when unset. */
   line: number;
-}
-
-/**
+}/**
  * mermaid only applies `themeVariables` when `theme` is `base`; any other
  * theme ignores them. Returns the line to flag, or null when it is fine.
  */
@@ -209,4 +207,51 @@ export function findThemeVariablesMisuse(
   if (themeValue === "base") return null;
 
   return { line: themeLine >= 0 ? themeLine : variablesLine };
+}
+
+export type FrontmatterQuoteIssueKind = "quote-color" | "unbalanced-quote";
+
+export interface FrontmatterQuoteIssue {
+  line: number;
+  kind: FrontmatterQuoteIssueKind;
+}
+
+const KEY_VALUE_LINE_RE = /^\s*[\w-]+\s*:\s*(.+)$/;
+
+/**
+ * YAML treats `#` as a comment start, so color values like `lineColor: #fff`
+ * silently lose their value; they must be quoted. Also reports values that
+ * open a quote without ever closing it.
+ */
+export function findValueQuoteIssues(
+  getLine: GetLine,
+  lastLine: number,
+): FrontmatterQuoteIssue[] {
+  const block = findFrontmatterBlock(getLine, lastLine);
+  if (!block) return [];
+
+  const end = block.end ?? lastLine;
+  const issues: FrontmatterQuoteIssue[] = [];
+
+  for (let i = block.start + 1; i < end; i++) {
+    const match = KEY_VALUE_LINE_RE.exec(getLine(i));
+    if (!match) continue;
+
+    const raw = match[1].trim();
+    if (!raw) continue;
+
+    const first = raw.charAt(0);
+    if (first === '"' || first === "'") {
+      if (!raw.slice(1).includes(first)) {
+        issues.push({ line: i, kind: "unbalanced-quote" });
+      }
+      continue;
+    }
+
+    if (first === "#") {
+      issues.push({ line: i, kind: "quote-color" });
+    }
+  }
+
+  return issues;
 }
