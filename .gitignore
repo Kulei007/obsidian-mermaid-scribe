@@ -9,6 +9,9 @@ main.js
 data.json
 .obsidian/
 
+# Release notes live in the session folder, not the repo
+release-notes/
+
 # Editors / OS
 .vscode/
 .idea/
