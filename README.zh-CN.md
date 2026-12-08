@@ -21,6 +21,9 @@ Mermaid Scribe 专注**编辑体验**：渲染交给 Obsidian 内置的 Mermaid 
 - **语法诊断** —— 利用 Obsidian 内置的 Mermaid 解析器，在出错行显示
   红色波浪线与错误信息（`.mmd` 与 Markdown 代码块均支持）。
 - **导出** —— 将当前图导出为 SVG 或 2 倍 PNG，保存在源文件旁。
+- **颜色选择器** —— 在 mermaid 代码块内输入 `#` 即弹出预置色板，
+  可点选颜色或打开完整取色器；也可用 `.mmd` 工具栏按钮或
+  「插入 Mermaid 颜色」命令。
 - **嵌入** —— 笔记中 `![[diagram.mmd]]` 在实时预览与阅读视图中渲染为图，
   图文件修改后自动刷新。
 - **设置页双语** —— 设置界面跟随 Obsidian 界面语言（简体中文 / English）。
@@ -28,6 +31,8 @@ Mermaid Scribe 专注**编辑体验**：渲染交给 Obsidian 内置的 Mermaid 
   - `Insert Mermaid diagram`：选择图类型并插入模板。
   - `New Mermaid file`：在当前笔记旁新建 `.mmd` 文件。
   - `Change Mermaid diagram type at cursor`：更改光标处代码块的图类型。
+  - `Insert Mermaid color`：选择颜色并把十六进制值插入光标处
+    （Mermaid 代码块内）。
 
 当前版本暂不提供代码格式化。
 

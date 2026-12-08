@@ -35,6 +35,7 @@ import { createMermaidCompletionSource } from "../editor/mermaid-completion";
 import { mermaidDocumentLinter } from "../editor/mermaid-diagnostics";
 import { extractSymbols, MermaidSymbol } from "../analysis/symbols";
 import { ConfirmReplaceModal } from "../modals/confirm-replace-modal";
+import { ColorPickerModal } from "../modals/color-picker-modal";
 import { t, templateLabel } from "../i18n";
 import type MermaidScribePlugin from "../main";
 
@@ -218,6 +219,11 @@ export class MmdView extends TextFileView {
       });
     }
     this.selectEl.addEventListener("change", () => this.onTypeChange());
+
+    const colorButton = toolbar.createEl("button", {
+      text: t("toolbar.color"),
+    });
+    colorButton.addEventListener("click", () => this.pickColor());
 
     const exportSvgButton = toolbar.createEl("button", {
       text: t("toolbar.exportSvg"),
@@ -520,6 +526,19 @@ export class MmdView extends TextFileView {
     this.updateLanguage();
     this.updateSelectFromDoc();
     this.schedulePreview();
+  }
+
+  private pickColor(): void {
+    const view = this.editorView;
+    if (!view) return;
+
+    const selection = view.state.selection.main;
+    const selected = view.state.sliceDoc(selection.from, selection.to);
+
+    new ColorPickerModal(this.app, selected, (hex) => {
+      view.dispatch(view.state.replaceSelection(hex), { scrollIntoView: true });
+      view.focus();
+    }).open();
   }
 
   private async exportDiagram(kind: "svg" | "png"): Promise<void> {

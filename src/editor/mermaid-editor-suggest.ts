@@ -16,6 +16,8 @@ import {
   stripQuotePrefix,
 } from "./mermaid-fence";
 import { KEYWORDS } from "./mermaid-completion";
+import { PRESET_COLORS } from "../colors";
+import { ColorPickerModal } from "../modals/color-picker-modal";
 import type MermaidScribePlugin from "../main";
 
 export interface MermaidSuggestion {
@@ -26,6 +28,8 @@ export interface MermaidSuggestion {
   matchText: string;
   priority: number;
   order: number;
+  kind?: "color";
+  color?: string;
 }
 
 const TRIGGER_WORD_RE = /([A-Za-z_][\w-]*)$/;
@@ -68,10 +72,26 @@ export class MermaidEditorSuggest extends EditorSuggest<MermaidSuggestion> {
     if (!file) return null;
 
     const before = editor.getLine(cursor.line).slice(0, cursor.ch);
-    // Skip comment lines and label/string areas where completion is noise.
+    if (before.trimStart().startsWith("%%")) return null;
+    if (!this.findEnclosingFence(editor, file, cursor.line)) return null;
+
+    // `#` opens color suggestions: preset swatches plus the full picker.
+    const hashMatch = /#([0-9a-fA-F]{0,6})$/.exec(before);
+    if (hashMatch) {
+      const hashIndex = cursor.ch - hashMatch[0].length;
+      const prevChar = hashIndex > 0 ? before.charAt(hashIndex - 1) : "";
+      if (prevChar === "" || /[:\s,'"([=]/.test(prevChar)) {
+        return {
+          start: { line: cursor.line, ch: hashIndex },
+          end: cursor,
+          query: hashMatch[0],
+        };
+      }
+    }
+
+    // Skip label/string areas where word completion is noise.
     // Note: `{` is intentionally not checked because ER crow's-foot notation
     // (e.g. `||--o{`) contains an unmatched brace.
-    if (before.trimStart().startsWith("%%")) return null;
     const opens = (before.match(/[\[(]/g) ?? []).length;
     const closes = (before.match(/[\])]/g) ?? []).length;
     if (opens > closes) return null;
@@ -80,8 +100,6 @@ export class MermaidEditorSuggest extends EditorSuggest<MermaidSuggestion> {
 
     const match = TRIGGER_WORD_RE.exec(before);
     if (!match) return null;
-
-    if (!this.findEnclosingFence(editor, file, cursor.line)) return null;
 
     const word = match[1];
     return {
@@ -92,6 +110,10 @@ export class MermaidEditorSuggest extends EditorSuggest<MermaidSuggestion> {
   }
 
   override getSuggestions(context: EditorSuggestContext): MermaidSuggestion[] {
+    if (context.query.startsWith("#")) {
+      return this.getColorSuggestions(context.query);
+    }
+
     const query = context.query.toLowerCase();
     const lineText = context.editor.getLine(context.start.line);
     const before = lineText
@@ -176,6 +198,15 @@ export class MermaidEditorSuggest extends EditorSuggest<MermaidSuggestion> {
 
   override renderSuggestion(value: MermaidSuggestion, el: HTMLElement): void {
     el.addClass("mermaid-scribe-suggest");
+
+    if (value.kind === "color" && value.color) {
+      const row = el.createDiv({ cls: "mermaid-scribe-suggest-color" });
+      const dot = row.createEl("span", { cls: "mermaid-scribe-color-dot" });
+      dot.style.backgroundColor = value.color;
+      row.createEl("span", { text: value.color });
+      return;
+    }
+
     el.createDiv({ cls: "mermaid-scribe-suggest-title", text: value.display });
     if (value.detail) {
       el.createDiv({ cls: "mermaid-scribe-suggest-detail", text: value.detail });
@@ -188,6 +219,21 @@ export class MermaidEditorSuggest extends EditorSuggest<MermaidSuggestion> {
   ): void {
     const context = this.context;
     if (!context) return;
+
+    if (value.kind === "color") {
+      if (value.color) {
+        context.editor.replaceRange(value.color, context.start, context.end);
+        return;
+      }
+      new ColorPickerModal(
+        this.plugin.app,
+        context.query.replace(/^#/, ""),
+        (hex) => {
+          context.editor.replaceRange(hex, context.start, context.end);
+        },
+      ).open();
+      return;
+    }
 
     let insert = value.apply ?? value.label;
 
@@ -210,6 +256,35 @@ export class MermaidEditorSuggest extends EditorSuggest<MermaidSuggestion> {
     }
 
     context.editor.replaceRange(insert, context.start, context.end);
+  }
+
+  private getColorSuggestions(query: string): MermaidSuggestion[] {
+    const normalized = query.toLowerCase();
+
+    const options: MermaidSuggestion[] = PRESET_COLORS.filter((hex) =>
+      hex.startsWith(normalized),
+    ).map((hex, index) => ({
+      label: hex,
+      display: hex,
+      detail: t("completion.colorDetail"),
+      kind: "color",
+      color: hex,
+      matchText: hex,
+      priority: 10,
+      order: index,
+    }));
+
+    options.push({
+      label: "#",
+      display: t("color.pickFromHash"),
+      detail: t("completion.colorDetail"),
+      kind: "color",
+      matchText: "#",
+      priority: 50,
+      order: 999,
+    });
+
+    return options.slice(0, this.limit);
   }
 
   private getFences(editor: Editor, file: TFile | null): FenceLines[] {

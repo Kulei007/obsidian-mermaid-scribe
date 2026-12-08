@@ -14,7 +14,9 @@ export class MermaidEmbed extends MarkdownRenderChild {
   }
 
   onload(): void {
-    this.containerEl.addClass("mermaid-scribe-embed");
+    // `interactive-child` keeps Live Preview from replacing the embed with raw
+    // text when it is clicked.
+    this.containerEl.addClass("mermaid-scribe-embed", "interactive-child");
     this.registerEvent(
       this.plugin.app.vault.on("modify", (file) => {
         if (file.path === this.file.path) {
@@ -22,14 +24,14 @@ export class MermaidEmbed extends MarkdownRenderChild {
         }
       }),
     );
+    // Reading view calls loadFile() -> load() -> onload(); Live Preview may
+    // only run the Component lifecycle (addChild -> load), so render here.
+    void this.render();
   }
 
-  /** Obsidian calls this once the embed is added to the note. */
+  /** Obsidian's embed loaders call this; `addChild` may have loaded us already. */
   loadFile(): void {
-    // Make sure the component lifecycle is started even on versions that
-    // only call loadFile() on embed components.
     this.load();
-    void this.render();
   }
 
   onunload(): void {

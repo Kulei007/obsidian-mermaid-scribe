@@ -24,6 +24,9 @@ vault.
 - **Diagnostics** — Mermaid parse errors are underlined at the offending line
   using the Mermaid library bundled with Obsidian.
 - **Export** — save the current diagram as SVG or 2x PNG next to the source file.
+- **Color picker** — type `#` inside a mermaid block to pick from preset
+  swatches or open the full color picker; also available from the `.mmd`
+  toolbar and the `Insert Mermaid color` command.
 - **Embeds** — `![[diagram.mmd]]` renders in Live Preview and reading view,
   and refreshes automatically when the diagram file changes.
 - **Localized settings** — the settings UI follows Obsidian's language
@@ -32,6 +35,8 @@ vault.
   - `Insert Mermaid diagram` — pick a type and insert a template block.
   - `New Mermaid file` — create an `.mmd` file next to the active note.
   - `Change Mermaid diagram type at cursor`.
+  - `Insert Mermaid color` — pick a color and insert its hex value (inside
+    Mermaid blocks).
 
 Formatting is not included in this version.
 

@@ -1,6 +1,7 @@
 import { Editor, MarkdownRenderer, Notice, Plugin, normalizePath, TFile } from "obsidian";
 import { MmdView, VIEW_TYPE_MMD } from "./views/mmd-view";
 import { DiagramTypeModal } from "./modals/diagram-type-modal";
+import { ColorPickerModal } from "./modals/color-picker-modal";
 import {
   buildMermaidBlock,
   DiagramTemplate,
@@ -91,6 +92,12 @@ export default class MermaidScribePlugin extends Plugin {
       id: "change-mermaid-type",
       name: t("command.changeType"),
       editorCallback: (editor) => this.changeType(editor),
+    });
+
+    this.addCommand({
+      id: "insert-mermaid-color",
+      name: t("command.insertColor"),
+      editorCallback: (editor) => this.insertColor(editor),
     });
 
     this.addRibbonIcon("git-branch", t("ribbon.newFile"), () => {
@@ -332,6 +339,23 @@ export default class MermaidScribePlugin extends Plugin {
     return Array.from({ length: editor.lineCount() }, (_, index) =>
       editor.getLine(index),
     );
+  }
+
+  private insertColor(editor: Editor): void {
+    const lines = this.getEditorLines(editor);
+    const cursorLine = editor.getCursor().line;
+    const fence = scanMermaidFences(lines).find(
+      (item) =>
+        cursorLine >= item.contentStartLine && cursorLine <= item.contentEndLine,
+    );
+    if (!fence) {
+      new Notice(t("notice.colorOutsideFence"));
+      return;
+    }
+
+    new ColorPickerModal(this.app, editor.getSelection(), (hex) => {
+      editor.replaceSelection(hex);
+    }).open();
   }
 
   private changeType(editor: Editor): void {

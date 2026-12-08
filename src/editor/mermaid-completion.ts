@@ -5,6 +5,7 @@ import {
 } from "@codemirror/autocomplete";
 import { DIAGRAM_TEMPLATES } from "../templates";
 import { t, templateLabel } from "../i18n";
+import { PRESET_COLORS } from "../colors";
 import type { MermaidSymbol, SymbolKind } from "../analysis/symbols";
 
 export const KEYWORDS = [
@@ -129,6 +130,23 @@ export function completeMermaid(
   context: CompletionContext,
   symbols: MermaidSymbol[] = [],
 ): CompletionResult | null {
+  // `#` starts a hex color: offer the preset swatches instead of keywords.
+  const colorMatch = context.matchBefore(/#[0-9a-fA-F]{0,6}$/);
+  if (colorMatch) {
+    const query = colorMatch.text.toLowerCase();
+    const options: Completion[] = PRESET_COLORS.filter((hex) =>
+      hex.startsWith(query),
+    ).map((hex) => ({
+      label: hex,
+      apply: hex,
+    }));
+    return {
+      from: colorMatch.from,
+      options,
+      validFor: /^#[0-9a-fA-F]*$/,
+    };
+  }
+
   const word = context.matchBefore(/[\w-]*/);
   if (!word) return null;
   if (word.from === word.to && !context.explicit) return null;
