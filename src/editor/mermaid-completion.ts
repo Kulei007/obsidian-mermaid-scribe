@@ -60,7 +60,7 @@ export const KEYWORDS = [
   "deactivate",
 ];
 
-const ARROWS = [
+export const ARROWS = [
   "-->",
   "---",
   "-.->",

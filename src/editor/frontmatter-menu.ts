@@ -10,13 +10,9 @@ export interface FrontmatterMenuItem {
 let activeMenu: { destroy(): void } | null = null;
 let insertGuardUntil = 0;
 
-/** True once right after the menu inserted text (skip the resulting doc change). */
-export function consumeInsertGuard(): boolean {
-  if (Date.now() < insertGuardUntil) {
-    insertGuardUntil = 0;
-    return true;
-  }
-  return false;
+/** True shortly after a menu selection, so completion does not reopen itself. */
+export function isInsertGuardActive(): boolean {
+  return Date.now() < insertGuardUntil;
 }
 
 export function closeFrontmatterMenu(): void {

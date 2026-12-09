@@ -38,6 +38,7 @@ import {
   createFrontmatterInputSupport,
   createFrontmatterTypingMenu,
 } from "../editor/frontmatter-tab";
+import { createCodeCompletionKeys } from "../editor/code-completion-keys";
 import {
   findFrontmatterBlock,
   firstHeaderLineAfterFrontmatter,
@@ -332,6 +333,7 @@ export class MmdView extends TextFileView {
           frontmatterHighlighting(),
           createFrontmatterInputSupport(() => true, false),
           createFrontmatterTypingMenu(() => true, false),
+          createCodeCompletionKeys(() => true, false),
           autocompletion({
             override: [createMermaidCompletionSource(() => this.getSymbols())],
             icons: false,

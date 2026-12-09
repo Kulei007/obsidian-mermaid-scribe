@@ -15,6 +15,7 @@ import {
   createFrontmatterInputSupport,
   createFrontmatterTypingMenu,
 } from "./editor/frontmatter-tab";
+import { createCodeCompletionKeys } from "./editor/code-completion-keys";
 import { isInMermaidContent } from "./editor/mermaid-fence";
 import { renderMermaidInto } from "./rendering/diagram-render";
 import {
@@ -91,6 +92,12 @@ export default class MermaidScribePlugin extends Plugin {
     );
     this.registerEditorExtension(
       createFrontmatterTypingMenu(
+        (view, pos) => isInMermaidContent(view.state, pos),
+        true,
+      ),
+    );
+    this.registerEditorExtension(
+      createCodeCompletionKeys(
         (view, pos) => isInMermaidContent(view.state, pos),
         true,
       ),

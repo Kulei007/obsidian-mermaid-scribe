@@ -11,7 +11,7 @@ import {
 import { frontmatterCompletionInFence } from "./fence-frontmatter";
 import { configKeyLabel, configValueLabel, t } from "../i18n";
 import {
-  consumeInsertGuard,
+  isInsertGuardActive,
   FrontmatterMenuItem,
   openFrontmatterMenu,
 } from "./frontmatter-menu";
@@ -172,7 +172,7 @@ export function createFrontmatterTypingMenu(
     class {
       update(update: ViewUpdate) {
         if (!update.docChanged || update.view.composing) return;
-        if (consumeInsertGuard()) return;
+        if (isInsertGuardActive()) return;
 
         const view = update.view;
         const selection = view.state.selection.main;

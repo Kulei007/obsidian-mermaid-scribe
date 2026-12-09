@@ -15,6 +15,7 @@ import {
   stripQuotePrefix,
 } from "./mermaid-fence";
 import { KEYWORDS } from "./mermaid-completion";
+import { isInsertGuardActive } from "./frontmatter-menu";
 import {
   findFrontmatterBlock,
   FRONTMATTER_SNIPPET,
@@ -70,6 +71,8 @@ export class MermaidEditorSuggest extends EditorSuggest<MermaidSuggestion> {
   ): EditorSuggestTriggerInfo | null {
     if (!this.plugin.settings.mdCompletionEnabled) return null;
     if (!file) return null;
+    // Suppress the popup right after a floating-menu selection completed a word.
+    if (isInsertGuardActive()) return null;
 
     const before = editor.getLine(cursor.line).slice(0, cursor.ch);
     if (before.trimStart().startsWith("%%")) return null;
