@@ -53,3 +53,4 @@ jobs:
             manifest.json
             styles.css
           prerelease: true
+          generate_release_notes: true
