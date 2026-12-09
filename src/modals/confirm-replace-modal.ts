@@ -26,11 +26,7 @@ export class ConfirmReplaceModal extends Modal {
       )
       .addButton((button) => {
         button.setButtonText(t("confirm.replace"));
-        if (typeof button.setDestructive === "function") {
-          button.setDestructive();
-        } else {
-          button.setWarning();
-        }
+        button.setDestructive();
         button.onClick(() => {
           this.confirmed = true;
           this.close();

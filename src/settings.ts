@@ -1,9 +1,4 @@
-import {
-  App,
-  PluginSettingTab,
-  Setting,
-  SettingDefinitionItem,
-} from "obsidian";
+import { App, PluginSettingTab, SettingDefinitionItem } from "obsidian";
 import type MermaidScribePlugin from "./main";
 import { DIAGRAM_TEMPLATES } from "./templates";
 import { isMermaidParserAvailable } from "./editor/mermaid-diagnostics";
@@ -153,7 +148,7 @@ export class MermaidScribeSettingTab extends PluginSettingTab {
   async setControlValue(key: string, value: unknown): Promise<void> {
     if (key === "takeOverMmdExtensions") {
       await this.plugin.updateTakeOverMmdExtensions(Boolean(value));
-      (this as unknown as { update?: () => void }).update?.();
+      this.update();
       return;
     }
 
@@ -170,135 +165,4 @@ export class MermaidScribeSettingTab extends PluginSettingTab {
     }
   }
 
-  display(): void {
-    const { containerEl } = this;
-    containerEl.empty();
-
-    new Setting(containerEl)
-      .setName(t("settings.takeOver.name"))
-      .setDesc(t("settings.takeOver.desc"))
-      .addToggle((toggle) =>
-        toggle
-          .setValue(this.plugin.settings.takeOverMmdExtensions)
-          .onChange(async (value) => {
-            await this.plugin.updateTakeOverMmdExtensions(value);
-            this.display();
-          }),
-      );
-
-    new Setting(containerEl)
-      .setName(t("settings.status.name"))
-      .setDesc(this.statusText());
-
-    new Setting(containerEl)
-      .setName(t("settings.group.preview"))
-      .setHeading();
-
-    new Setting(containerEl)
-      .setName(t("settings.debounce.name"))
-      .setDesc(t("settings.debounce.desc"))
-      .addSlider((slider) =>
-        slider
-          .setLimits(0, 1000, 50)
-          .setValue(this.plugin.settings.previewDebounceMs)
-          .onChange(async (value) => {
-            this.plugin.settings.previewDebounceMs = value;
-            await this.plugin.saveSettings();
-          }),
-      );
-
-    new Setting(containerEl)
-      .setName(t("settings.defaultType.name"))
-      .setDesc(t("settings.defaultType.desc"))
-      .addDropdown((dropdown) => {
-        for (const template of DIAGRAM_TEMPLATES) {
-          dropdown.addOption(
-            template.header,
-            `${templateLabel(template)} (${template.header})`,
-          );
-        }
-        dropdown
-          .setValue(this.plugin.settings.defaultDiagramType)
-          .onChange(async (value) => {
-            this.plugin.settings.defaultDiagramType = value;
-            await this.plugin.saveSettings();
-          });
-      });
-
-    new Setting(containerEl)
-      .setName(t("settings.themeSource.name"))
-      .setDesc(t("settings.themeSource.desc"))
-      .addDropdown((dropdown) => {
-        dropdown.addOption(
-          "obsidian",
-          t("settings.themeSource.obsidian"),
-        );
-        dropdown.addOption(
-          "frontmatter",
-          t("settings.themeSource.frontmatter"),
-        );
-        dropdown
-          .setValue(this.plugin.settings.diagramThemeSource)
-          .onChange(async (value) => {
-            this.plugin.settings.diagramThemeSource =
-              value === "frontmatter" ? "frontmatter" : "obsidian";
-            await this.plugin.saveSettings();
-            this.plugin.refreshMmdPreviews();
-          });
-      });
-
-    new Setting(containerEl)
-      .setName(t("settings.group.markdownEditor"))
-      .setHeading();
-
-    new Setting(containerEl)
-      .setName(t("settings.mdHighlight.name"))
-      .setDesc(t("settings.mdHighlight.desc"))
-      .addToggle((toggle) =>
-        toggle
-          .setValue(this.plugin.settings.mdHighlightingEnabled)
-          .onChange(async (value) => {
-            this.plugin.settings.mdHighlightingEnabled = value;
-            await this.plugin.saveSettings();
-          }),
-      );
-
-    new Setting(containerEl)
-      .setName(t("settings.mdCompletion.name"))
-      .setDesc(t("settings.mdCompletion.desc"))
-      .addToggle((toggle) =>
-        toggle
-          .setValue(this.plugin.settings.mdCompletionEnabled)
-          .onChange(async (value) => {
-            this.plugin.settings.mdCompletionEnabled = value;
-            await this.plugin.saveSettings();
-          }),
-      );
-
-    new Setting(containerEl)
-      .setName(t("settings.group.diagnostics"))
-      .setHeading();
-
-    new Setting(containerEl)
-      .setName(t("settings.diagnostics.name"))
-      .setDesc(
-        isMermaidParserAvailable()
-          ? t("settings.diagnostics.available")
-          : t("settings.diagnostics.unavailable"),
-      );
-
-    new Setting(containerEl)
-      .setName(t("settings.group.maintenance"))
-      .setHeading();
-
-    new Setting(containerEl)
-      .setName(t("settings.reload.name"))
-      .setDesc(t("settings.reload.desc"))
-      .addButton((button) =>
-        button
-          .setButtonText(t("settings.reload.button"))
-          .setCta()
-          .onClick(() => void this.plugin.reloadPlugin()),
-      );
-  }
 }
