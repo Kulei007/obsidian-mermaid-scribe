@@ -8,6 +8,16 @@ export interface FrontmatterMenuItem {
 }
 
 let activeMenu: { destroy(): void } | null = null;
+let insertGuardUntil = 0;
+
+/** True once right after the menu inserted text (skip the resulting doc change). */
+export function consumeInsertGuard(): boolean {
+  if (Date.now() < insertGuardUntil) {
+    insertGuardUntil = 0;
+    return true;
+  }
+  return false;
+}
 
 export function closeFrontmatterMenu(): void {
   if (activeMenu) {
@@ -52,6 +62,7 @@ export function openFrontmatterMenu(
 
   const apply = (item: FrontmatterMenuItem) => {
     closeFrontmatterMenu();
+    insertGuardUntil = Date.now() + 150;
     view.dispatch({
       changes: { from: pos, insert: item.insert },
       selection: { anchor: pos + item.insert.length },

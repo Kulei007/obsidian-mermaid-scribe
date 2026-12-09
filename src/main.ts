@@ -11,7 +11,10 @@ import {
 import { mdMermaidSupport } from "./editor/md-mermaid";
 import { MermaidEditorSuggest } from "./editor/mermaid-editor-suggest";
 import { mdColorKeymap } from "./editor/color-keymap";
-import { createFrontmatterInputSupport } from "./editor/frontmatter-tab";
+import {
+  createFrontmatterInputSupport,
+  createFrontmatterTypingMenu,
+} from "./editor/frontmatter-tab";
 import { isInMermaidContent } from "./editor/mermaid-fence";
 import { renderMermaidInto } from "./rendering/diagram-render";
 import {
@@ -82,6 +85,12 @@ export default class MermaidScribePlugin extends Plugin {
     this.registerEditorExtension(mdColorKeymap(this));
     this.registerEditorExtension(
       createFrontmatterInputSupport(
+        (view, pos) => isInMermaidContent(view.state, pos),
+        true,
+      ),
+    );
+    this.registerEditorExtension(
+      createFrontmatterTypingMenu(
         (view, pos) => isInMermaidContent(view.state, pos),
         true,
       ),

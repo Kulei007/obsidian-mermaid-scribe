@@ -18,18 +18,8 @@ import { KEYWORDS } from "./mermaid-completion";
 import {
   findFrontmatterBlock,
   FRONTMATTER_SNIPPET,
-  FrontmatterCompletion,
-  getFrontmatterCompletion,
-  keyOptionsFor,
-  valueOptionsFor,
 } from "../analysis/frontmatter";
-import {
-  configKeyLabel,
-  configValueLabel,
-  symbolKindLabel,
-  t,
-  templateLabel,
-} from "../i18n";
+import { symbolKindLabel, t, templateLabel } from "../i18n";
 import type MermaidScribePlugin from "../main";
 
 export interface MermaidSuggestion {
@@ -85,26 +75,9 @@ export class MermaidEditorSuggest extends EditorSuggest<MermaidSuggestion> {
     if (before.trimStart().startsWith("%%")) return null;
     if (!this.findEnclosingFence(editor, file, cursor.line)) return null;
 
-    // Frontmatter config block (scoped to this fence): complete keys and
-    // values; inside quoted or otherwise non-word values, suppress all
-    // completion.
-    const fmState = this.fenceFrontmatter(
-      editor,
-      file,
-      cursor.line,
-      cursor.ch,
-    );
-    if (fmState.inBlock) {
-      if (!fmState.completion) return null;
-
-      const wordMatch = /[\w-]*$/.exec(before);
-      const fromCh = cursor.ch - (wordMatch?.[0].length ?? 0);
-      return {
-        start: { line: cursor.line, ch: fromCh },
-        end: cursor,
-        query: wordMatch?.[0] ?? "",
-      };
-    }
+    // Inside the frontmatter block the plugin's own floating menu handles all
+    // completion (keys/values); never open a second suggestion popup here.
+    if (this.isInFenceFrontmatter(editor, file, cursor.line)) return null;
 
     // `---` on the first content line suggests the full config block.
     const dashMatch = /^-{1,3}$/.exec(before);
@@ -137,41 +110,6 @@ export class MermaidEditorSuggest extends EditorSuggest<MermaidSuggestion> {
   }
 
   override getSuggestions(context: EditorSuggestContext): MermaidSuggestion[] {
-    const fmState = this.fenceFrontmatter(
-      context.editor,
-      context.file,
-      context.start.line,
-      context.start.ch + context.query.length,
-    );
-    if (fmState.inBlock) {
-      const frontmatter = fmState.completion;
-      if (!frontmatter) return [];
-
-      const partial = context.query.toLowerCase();
-      if (frontmatter.kind === "values") {
-        return valueOptionsFor(frontmatter.key)
-          .filter((value) => !partial || value.toLowerCase().startsWith(partial))
-          .map((value) => ({
-            label: value,
-            name: configValueLabel(value),
-            detail: t("completion.frontmatterValue"),
-            matchText: value.toLowerCase(),
-            priority: 10,
-            order: 0,
-          }));
-      }
-      return keyOptionsFor(frontmatter.parentKey)
-        .filter((key) => !partial || key.toLowerCase().startsWith(partial))
-        .map((key, index) => ({
-          label: `${key}:`,
-          name: configKeyLabel(key),
-          detail: t("completion.frontmatterKey"),
-          matchText: key.toLowerCase(),
-          priority: 10,
-          order: index,
-        }));
-    }
-
     if (
       /^-{1,3}$/.test(context.query) &&
       this.isFirstContentLine(context.editor, context.start.line)
@@ -316,26 +254,20 @@ export class MermaidEditorSuggest extends EditorSuggest<MermaidSuggestion> {
    * the cursor. In notes the document is the whole note, so the `---` block
    * only exists relative to the fence content.
    */
-  private fenceFrontmatter(
+  /** Whether the cursor sits inside the frontmatter block of its fence. */
+  private isInFenceFrontmatter(
     editor: Editor,
     file: TFile | null,
     line: number,
-    ch: number,
-  ): { inBlock: boolean; completion: FrontmatterCompletion | null } {
+  ): boolean {
     const fences = this.getFences(editor, file);
     const fence = fences.find(
       (item) => line >= item.contentStartLine && line <= item.contentEndLine,
     );
-    if (!fence) return { inBlock: false, completion: null };
+    if (!fence) return false;
 
     const count = fence.contentEndLine - fence.contentStartLine + 1;
     const localLine = line - fence.contentStartLine;
-    const { prefix } = stripQuotePrefix(
-      editor.getLine(line),
-      fence.quoteDepth,
-    );
-    const localCh = Math.max(0, ch - prefix.length);
-
     const getLocalLine = (index: number) =>
       stripQuotePrefix(
         editor.getLine(fence.contentStartLine + index),
@@ -343,21 +275,11 @@ export class MermaidEditorSuggest extends EditorSuggest<MermaidSuggestion> {
       ).rest;
 
     const block = findFrontmatterBlock(getLocalLine, count - 1);
-    const inBlock =
+    return (
       !!block &&
       localLine > block.start &&
-      (block.end === null || localLine < block.end);
-    if (!inBlock) return { inBlock: false, completion: null };
-
-    return {
-      inBlock: true,
-      completion: getFrontmatterCompletion(
-        getLocalLine,
-        count - 1,
-        localLine,
-        localCh,
-      ),
-    };
+      (block.end === null || localLine < block.end)
+    );
   }
 
   private isFirstContentLine(editor: Editor, line: number): boolean {

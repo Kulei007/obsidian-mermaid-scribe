@@ -1,6 +1,6 @@
 import { indentMore, insertNewlineAndIndent } from "@codemirror/commands";
 import { Extension, Prec } from "@codemirror/state";
-import { EditorView, keymap } from "@codemirror/view";
+import { EditorView, keymap, ViewPlugin, ViewUpdate } from "@codemirror/view";
 import {
   findFrontmatterBlock,
   FrontmatterCompletion,
@@ -10,7 +10,11 @@ import {
 } from "../analysis/frontmatter";
 import { frontmatterCompletionInFence } from "./fence-frontmatter";
 import { configKeyLabel, configValueLabel, t } from "../i18n";
-import { FrontmatterMenuItem, openFrontmatterMenu } from "./frontmatter-menu";
+import {
+  consumeInsertGuard,
+  FrontmatterMenuItem,
+  openFrontmatterMenu,
+} from "./frontmatter-menu";
 
 export { closeFrontmatterMenu } from "./frontmatter-menu";
 
@@ -150,5 +154,55 @@ export function createFrontmatterInputSupport(
         },
       },
     ]),
+  );
+}
+
+const WORD_BEFORE_RE = /^[ \t]*([A-Za-z_][\w-]*)$/;
+
+/**
+ * Markdown notes only: typing a key/value prefix inside the block re-opens
+ * the same floating menu, filtered by the typed text. This replaces the
+ * EditorSuggest popup so notes never show two stacked suggestion windows.
+ */
+export function createFrontmatterTypingMenu(
+  inMermaid: (view: EditorView, pos: number) => boolean,
+  scopedToFence: boolean,
+): Extension {
+  return ViewPlugin.fromClass(
+    class {
+      update(update: ViewUpdate) {
+        if (!update.docChanged || update.view.composing) return;
+        if (consumeInsertGuard()) return;
+
+        const view = update.view;
+        const selection = view.state.selection.main;
+        if (!selection.empty) return;
+
+        const pos = selection.from;
+        if (!inMermaid(view, pos)) return;
+
+        const frontmatter = frontmatterAt(view, pos, scopedToFence);
+        if (!frontmatter) return;
+
+        const line = view.state.doc.lineAt(pos);
+        const before = line.text.slice(0, pos - line.from);
+        const word = WORD_BEFORE_RE.exec(before);
+        if (!word) return;
+
+        const typed = word[1].toLowerCase();
+
+        if (frontmatter.kind === "values") {
+          const options = valueOptionsFor(frontmatter.key);
+          if (options.some((value) => value.toLowerCase() === typed)) return;
+        }
+
+        const items = menuItems(frontmatter).filter((item) =>
+          item.label.toLowerCase().startsWith(typed),
+        );
+        if (items.length > 0) {
+          openFrontmatterMenu(view, pos, items);
+        }
+      }
+    },
   );
 }
