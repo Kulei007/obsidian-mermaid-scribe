@@ -77,7 +77,13 @@ export async function renderMermaidInto(
     const svg = typeof result === "string" ? result : result?.svg;
     if (!svg) throw new Error("mermaid.render returned no SVG.");
 
-    container.innerHTML = svg;
+    const parsed = new DOMParser().parseFromString(svg, "image/svg+xml");
+    const root = parsed.documentElement;
+    if (!root || root.nodeName.toLowerCase() === "parsererror") {
+      throw new Error("Could not parse the rendered SVG.");
+    }
+    container.empty();
+    container.appendChild(root);
     if (
       result &&
       typeof result === "object" &&

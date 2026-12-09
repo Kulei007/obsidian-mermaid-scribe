@@ -114,6 +114,14 @@ Only one plugin should own the `.mmd` / `.mermaid` extensions at a time.
 - Syntax diagnostics depend on `window.mermaid`, which Obsidian exposes to
   plugins. If a future Obsidian version removes it, diagnostics degrade to
   preview error messages only.
+- The plugin uses the Mermaid implementation Obsidian exposes to plugins
+  (`window.mermaid`) for diagnostics, exports and the optional frontmatter
+  theme, and Obsidian's internal embed registration for `![[diagram.mmd]]`.
+  All usages are feature-detected and degrade gracefully: embeds fall back to
+  a reading-view post processor, and diagnostics, export and theme source
+  fall back to Obsidian's rendering. No data leaves your vault.
+- Desktop only: the plugin sets `isDesktopOnly` because these platform hooks
+  have not been verified on mobile.
 
 ## Development
 

@@ -47,8 +47,6 @@ export function openFrontmatterMenu(
   closeFrontmatterMenu();
 
   const dom = document.body.createDiv({ cls: "mermaid-scribe-fm-menu" });
-  dom.style.position = "fixed";
-  dom.style.zIndex = "1000";
 
   let activeIndex = 0;
 

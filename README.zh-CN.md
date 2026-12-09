@@ -101,6 +101,11 @@ Mermaid Scribe 专注**编辑体验**：渲染交给 Obsidian 内置的 Mermaid 
   修改图文件后嵌入会自动刷新。
 - 语法诊断依赖 Obsidian 向插件暴露的 `window.mermaid`。若未来版本移除该接口，
   诊断会自动降级为仅显示预览错误。
+- 插件把 Obsidian 暴露给插件的 Mermaid（`window.mermaid`）用于诊断、导出与
+  可选的图内主题渲染，并用 Obsidian 的嵌入注册机制渲染 `![[diagram.mmd]]`。
+  这些调用全部带特性探测与降级：嵌入回退到阅读视图后处理器，
+  诊断/导出/主题来源回退到 Obsidian 默认渲染；不会把任何数据传出 Vault。
+- 仅桌面端：上述平台接口未在移动端验证，因此标记 `isDesktopOnly`。
 
 ## 致谢与第三方许可
 

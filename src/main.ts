@@ -62,8 +62,6 @@ export default class MermaidScribePlugin extends Plugin {
   settings: MermaidScribeSettings = { ...DEFAULT_SETTINGS };
   private extensionsRegistered = false;
   private embedRegistry: EmbedRegistryLike | null = null;
-  private embedMode: "registerExtensions" | "registerExtension" | "postprocessor" =
-    "postprocessor";
 
   get isTakingOverMmdExtensions(): boolean {
     return this.extensionsRegistered;
@@ -121,7 +119,6 @@ export default class MermaidScribePlugin extends Plugin {
   }
 
   onunload(): void {
-    this.app.workspace.detachLeavesOfType(VIEW_TYPE_MMD);
     if (this.embedRegistry) {
       try {
         if (typeof this.embedRegistry.unregisterExtensions === "function") {
@@ -235,7 +232,6 @@ export default class MermaidScribePlugin extends Plugin {
           }
           registry.registerExtensions(MMD_EXTENSIONS, creator);
           this.embedRegistry = registry;
-          this.embedMode = "registerExtensions";
         } else if (typeof registry.registerExtension === "function") {
           for (const extension of MMD_EXTENSIONS) {
             try {
@@ -246,17 +242,12 @@ export default class MermaidScribePlugin extends Plugin {
             registry.registerExtension(extension, creator);
           }
           this.embedRegistry = registry;
-          this.embedMode = "registerExtension";
         }
       } catch (error) {
         console.error("Mermaid Scribe: failed to register embed extensions", error);
         this.embedRegistry = null;
-        this.embedMode = "postprocessor";
       }
     }
-
-    // Diagnostics for support requests: devtools will show which path is active.
-    console.info(`Mermaid Scribe: embed rendering mode = ${this.embedMode}`);
 
     // Safety net for reading view; also the only path on Obsidian versions
     // without the embed registry. Obsidian's generic embed fallback may

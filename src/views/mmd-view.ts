@@ -514,10 +514,7 @@ export class MmdView extends TextFileView {
     // text, then swap it in. This also avoids stale async renders overwriting
     // a newer preview.
     const staging = document.createElement("div");
-    staging.style.position = "absolute";
-    staging.style.left = "-10000px";
-    staging.style.top = "0";
-    staging.style.width = "800px";
+    staging.className = "mermaid-scribe-preview-staging";
     previewEl.appendChild(staging);
 
     try {
@@ -545,7 +542,7 @@ export class MmdView extends TextFileView {
       return;
     }
 
-    staging.removeAttribute("style");
+    staging.classList.remove("mermaid-scribe-preview-staging");
     previewEl.empty();
     previewEl.appendChild(staging);
   }

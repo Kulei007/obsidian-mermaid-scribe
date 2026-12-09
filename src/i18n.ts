@@ -77,6 +77,10 @@ const EN = {
   "settings.takeOver.name": "Take over .mmd and .mermaid files",
   "settings.takeOver.desc":
     "Open .mmd and .mermaid files in Mermaid Scribe's split editor. Turn this off if another Mermaid plugin should handle these files.",
+  "settings.group.preview": "Preview",
+  "settings.group.markdownEditor": "Markdown editor",
+  "settings.group.diagnostics": "Diagnostics",
+  "settings.group.maintenance": "Maintenance",
   "settings.status.name": "Extension status",
   "settings.status.active": "Mermaid Scribe currently handles .mmd and .mermaid files.",
   "settings.status.inactive":
@@ -178,6 +182,10 @@ const ZH_CN: Record<MessageKey, string> = {
   "settings.takeOver.name": "接管 .mmd 与 .mermaid 文件",
   "settings.takeOver.desc":
     "使用分栏编辑器打开 .mmd 与 .mermaid 文件；如需由其他 Mermaid 插件接管，请关闭此项。",
+  "settings.group.preview": "预览",
+  "settings.group.markdownEditor": "Markdown 编辑器",
+  "settings.group.diagnostics": "诊断",
+  "settings.group.maintenance": "维护",
   "settings.status.name": "扩展名状态",
   "settings.status.active": "Mermaid Scribe 当前接管 .mmd 与 .mermaid 文件。",
   "settings.status.inactive": "Mermaid Scribe 当前未接管 .mmd 与 .mermaid 文件。",

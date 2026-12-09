@@ -34,8 +34,6 @@ export class MermaidScribeSettingTab extends PluginSettingTab {
     const { containerEl } = this;
     containerEl.empty();
 
-    containerEl.createEl("h2", { text: "Mermaid Scribe" });
-
     new Setting(containerEl)
       .setName(t("settings.takeOver.name"))
       .setDesc(t("settings.takeOver.desc"))
@@ -60,6 +58,10 @@ export class MermaidScribeSettingTab extends PluginSettingTab {
     new Setting(containerEl)
       .setName(t("settings.status.name"))
       .setDesc(status);
+
+    new Setting(containerEl)
+      .setName(t("settings.group.preview"))
+      .setHeading();
 
     new Setting(containerEl)
       .setName(t("settings.debounce.name"))
@@ -116,6 +118,10 @@ export class MermaidScribeSettingTab extends PluginSettingTab {
       });
 
     new Setting(containerEl)
+      .setName(t("settings.group.markdownEditor"))
+      .setHeading();
+
+    new Setting(containerEl)
       .setName(t("settings.mdHighlight.name"))
       .setDesc(t("settings.mdHighlight.desc"))
       .addToggle((toggle) =>
@@ -140,12 +146,20 @@ export class MermaidScribeSettingTab extends PluginSettingTab {
       );
 
     new Setting(containerEl)
+      .setName(t("settings.group.diagnostics"))
+      .setHeading();
+
+    new Setting(containerEl)
       .setName(t("settings.diagnostics.name"))
       .setDesc(
         isMermaidParserAvailable()
           ? t("settings.diagnostics.available")
           : t("settings.diagnostics.unavailable"),
       );
+
+    new Setting(containerEl)
+      .setName(t("settings.group.maintenance"))
+      .setHeading();
 
     new Setting(containerEl)
       .setName(t("settings.reload.name"))

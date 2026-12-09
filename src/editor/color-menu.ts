@@ -58,8 +58,6 @@ export function openColorMenu(options: OpenColorMenuOptions): void {
   const { app, view, pos, format, mode } = options;
 
   const dom = document.body.createDiv({ cls: "mermaid-scribe-color-menu" });
-  dom.style.position = "fixed";
-  dom.style.zIndex = "1000";
 
   const insertText = (insert: string, cursorExtra = 0) => {
     closeColorMenu();
