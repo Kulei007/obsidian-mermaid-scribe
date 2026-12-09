@@ -103,6 +103,12 @@ export class MermaidEditorSuggest extends EditorSuggest<MermaidSuggestion> {
       );
       if (!frontmatter) return null;
 
+      // Empty (or whitespace-only) lines pop the key candidates right away:
+      // after Enter on a new level, or when typing indentation spaces.
+      if (before.trim() === "") {
+        return { start: cursor, end: cursor, query: "" };
+      }
+
       const wordMatch = /[\w-]*$/.exec(before);
       const fromCh = cursor.ch - (wordMatch?.[0].length ?? 0);
       return {

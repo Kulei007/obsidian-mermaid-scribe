@@ -46,6 +46,17 @@ export function frontmatterValueTrigger(): Extension {
         if (lineIndex <= block.start) return;
         if (block.end !== null && lineIndex >= block.end) return;
 
+        // Enter created a new (indented) line inside the block: offer the
+        // keys for that indentation level right away.
+        let insertedText = "";
+        update.changes.iterChanges((_fromA, _toA, _fromB, _toB, inserted) => {
+          insertedText += inserted.toString();
+        });
+        if (before.trim() === "" && insertedText.includes("\n")) {
+          startCompletion(view);
+          return;
+        }
+
         if (!/^\s*[\w-]+\s*:\s*$/.test(before)) return;
 
         startCompletion(view);
