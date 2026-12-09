@@ -1,0 +1,55 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "*"
+
+permissions:
+  contents: write
+  id-token: write
+  attestations: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Verify version sync
+        run: node scripts/verify-version.mjs "$GITHUB_REF_NAME"
+
+      - name: Build
+        run: npm run build
+
+      # Signed provenance for the release assets; verifiable with
+      # `gh attestation verify --repo Kulei007/obsidian-mermaid-scribe <file>`.
+      - name: Generate artifact attestations
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: |
+            main.js
+            manifest.json
+            styles.css
+
+      # Always publish as a pre-release first. After on-device verification
+      # the release is switched to a formal release; the assets remain the
+      # CI-built ones either way, so their attestations stay valid.
+      - name: Create release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            main.js
+            manifest.json
+            styles.css
+          prerelease: true
