@@ -92,19 +92,20 @@ function diagramHeaderLine(text: string): string {
 }
 
 function highlightLabel(text: string, query: string): DocumentFragment {
-  const fragment = document.createDocumentFragment();
+  const fragment = createFragment();
   const index = query ? text.toLowerCase().indexOf(query.toLowerCase()) : -1;
   if (index < 0) {
-    fragment.appendChild(document.createTextNode(text));
+    fragment.appendText(text);
     return fragment;
   }
-  fragment.appendChild(document.createTextNode(text.slice(0, index)));
-  const matched = createSpan({
-    cls: "mermaid-scribe-suggest-match",
-    text: text.slice(index, index + query.length),
-  });
-  fragment.appendChild(matched);
-  fragment.appendChild(document.createTextNode(text.slice(index + query.length)));
+  fragment.appendText(text.slice(0, index));
+  fragment.appendChild(
+    createSpan({
+      cls: "mermaid-scribe-suggest-match",
+      text: text.slice(index, index + query.length),
+    }),
+  );
+  fragment.appendText(text.slice(index + query.length));
   return fragment;
 }
 
@@ -132,6 +133,22 @@ function buildCompletionItem(
   }
 
   return wrap;
+}
+
+/**
+ * Type-specific Lezer parsers start at line 1 and cannot recover from a
+ * leading `--- ... ---` block: the diagram-type line loses its keyword token
+ * (sequence) or the whole body goes untokenized (flowchart). The generic
+ * parser handles the prefixed block, so use it whenever the block is present.
+ */
+function languageForDocument(text: string): MermaidLanguageId {
+  const lines = text.split("\n");
+  const block = findFrontmatterBlock(
+    (line) => lines[line] ?? "",
+    lines.length - 1,
+  );
+  if (block) return "mermaid";
+  return detectLanguageId(diagramHeaderLine(text));
 }
 
 function detectLanguageId(header: string): MermaidLanguageId {
@@ -301,7 +318,7 @@ export class MmdView extends TextFileView {
     this.previewEl = split.createDiv({ cls: "mermaid-scribe-preview" });
 
     const initialDoc = this.data ?? "";
-    this.languageId = detectLanguageId(diagramHeaderLine(initialDoc));
+    this.languageId = languageForDocument(initialDoc);
 
     this.editorView = new EditorView({
       state: EditorState.create({
@@ -563,7 +580,7 @@ export class MmdView extends TextFileView {
   private updateLanguage(): void {
     if (!this.editorView) return;
 
-    const nextId = detectLanguageId(diagramHeaderLine(this.getViewData()));
+    const nextId = languageForDocument(this.getViewData());
     if (nextId === this.languageId) return;
 
     this.languageId = nextId;
