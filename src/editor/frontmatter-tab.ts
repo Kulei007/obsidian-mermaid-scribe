@@ -8,12 +8,21 @@ import {
   keyOptionsFor,
   valueOptionsFor,
 } from "../analysis/frontmatter";
+import { frontmatterCompletionInFence } from "./fence-frontmatter";
 import { configKeyLabel, configValueLabel, t } from "../i18n";
 import { FrontmatterMenuItem, openFrontmatterMenu } from "./frontmatter-menu";
 
 export { closeFrontmatterMenu } from "./frontmatter-menu";
 
-function isInFrontmatterContent(view: EditorView, pos: number): boolean {
+function frontmatterAt(
+  view: EditorView,
+  pos: number,
+  scopedToFence: boolean,
+): FrontmatterCompletion | null {
+  if (scopedToFence) {
+    return frontmatterCompletionInFence(view.state, pos);
+  }
+
   const doc = view.state.doc;
   const line = doc.lineAt(pos);
   const block = findFrontmatterBlock(
@@ -21,10 +30,17 @@ function isInFrontmatterContent(view: EditorView, pos: number): boolean {
     doc.lines - 1,
   );
   const lineIndex = line.number - 1;
-  return (
+  const inBlock =
     !!block &&
     lineIndex > block.start &&
-    (block.end === null || lineIndex < block.end)
+    (block.end === null || lineIndex < block.end);
+  if (!inBlock) return null;
+
+  return getFrontmatterCompletion(
+    (index) => doc.line(index + 1).text,
+    doc.lines - 1,
+    lineIndex,
+    pos - line.from,
   );
 }
 
@@ -45,16 +61,9 @@ function menuItems(frontmatter: FrontmatterCompletion): FrontmatterMenuItem[] {
   }));
 }
 
-function openMenuAtCursor(view: EditorView): void {
-  const doc = view.state.doc;
+function openMenuAtCursor(view: EditorView, scopedToFence: boolean): void {
   const pos = view.state.selection.main.from;
-  const line = doc.lineAt(pos);
-  const frontmatter = getFrontmatterCompletion(
-    (index) => doc.line(index + 1).text,
-    doc.lines - 1,
-    line.number - 1,
-    pos - line.from,
-  );
+  const frontmatter = frontmatterAt(view, pos, scopedToFence);
   if (!frontmatter) return;
 
   const items = menuItems(frontmatter);
@@ -65,29 +74,28 @@ function openMenuAtCursor(view: EditorView): void {
 
 /**
  * Deterministic input handling for the `--- ... ---` block, identical in
- * Markdown notes and the `.mmd` view. All triggers are direct key bindings
- * that open the plugin's own floating menu, so they do not depend on
- * EditorSuggest or CodeMirror autocompletion internals:
- * - Tab: indent, then keys/values for the new level.
- * - Enter: new line, then keys for that level.
- * - Space on an empty line: indent one space, then keys.
- * - `:` after a key with known values (theme/look/layout): value candidates.
+ * Markdown notes (fence-scoped) and the `.mmd` view (document-level):
+ * Tab indents then shows the new level's candidates; Enter shows the current
+ * level's keys; Space on an empty line shows keys; `:` after theme/look/layout
+ * shows value candidates.
  */
 export function createFrontmatterInputSupport(
   inMermaid: (view: EditorView, pos: number) => boolean,
+  scopedToFence: boolean,
 ): Extension {
+  const inBlock = (view: EditorView, pos: number): boolean =>
+    inMermaid(view, pos) && frontmatterAt(view, pos, scopedToFence) !== null;
+
   return Prec.highest(
     keymap.of([
       {
         key: "Tab",
         run: (view) => {
           const selection = view.state.selection.main;
-          if (!selection.empty) return false;
-          if (!inMermaid(view, selection.from)) return false;
-          if (!isInFrontmatterContent(view, selection.from)) return false;
+          if (!selection.empty || !inBlock(view, selection.from)) return false;
 
           indentMore(view);
-          openMenuAtCursor(view);
+          openMenuAtCursor(view, scopedToFence);
           return true;
         },
       },
@@ -95,12 +103,10 @@ export function createFrontmatterInputSupport(
         key: "Enter",
         run: (view) => {
           const selection = view.state.selection.main;
-          if (!selection.empty) return false;
-          if (!inMermaid(view, selection.from)) return false;
-          if (!isInFrontmatterContent(view, selection.from)) return false;
+          if (!selection.empty || !inBlock(view, selection.from)) return false;
 
           insertNewlineAndIndent(view);
-          openMenuAtCursor(view);
+          openMenuAtCursor(view, scopedToFence);
           return true;
         },
       },
@@ -108,9 +114,7 @@ export function createFrontmatterInputSupport(
         key: "Space",
         run: (view) => {
           const selection = view.state.selection.main;
-          if (!selection.empty) return false;
-          if (!inMermaid(view, selection.from)) return false;
-          if (!isInFrontmatterContent(view, selection.from)) return false;
+          if (!selection.empty || !inBlock(view, selection.from)) return false;
 
           const line = view.state.doc.lineAt(selection.from);
           const before = line.text.slice(0, selection.from - line.from);
@@ -120,7 +124,7 @@ export function createFrontmatterInputSupport(
             changes: { from: selection.from, insert: " " },
             selection: { anchor: selection.from + 1 },
           });
-          openMenuAtCursor(view);
+          openMenuAtCursor(view, scopedToFence);
           return true;
         },
       },
@@ -128,9 +132,7 @@ export function createFrontmatterInputSupport(
         key: ":",
         run: (view) => {
           const selection = view.state.selection.main;
-          if (!selection.empty) return false;
-          if (!inMermaid(view, selection.from)) return false;
-          if (!isInFrontmatterContent(view, selection.from)) return false;
+          if (!selection.empty || !inBlock(view, selection.from)) return false;
 
           const line = view.state.doc.lineAt(selection.from);
           const before = line.text.slice(0, selection.from - line.from);
@@ -143,7 +145,7 @@ export function createFrontmatterInputSupport(
             changes: { from: selection.from, insert: ":" },
             selection: { anchor: selection.from + 1 },
           });
-          openMenuAtCursor(view);
+          openMenuAtCursor(view, scopedToFence);
           return true;
         },
       },

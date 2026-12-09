@@ -18,6 +18,7 @@ import { KEYWORDS } from "./mermaid-completion";
 import {
   findFrontmatterBlock,
   FRONTMATTER_SNIPPET,
+  FrontmatterCompletion,
   getFrontmatterCompletion,
   keyOptionsFor,
   valueOptionsFor,
@@ -84,24 +85,17 @@ export class MermaidEditorSuggest extends EditorSuggest<MermaidSuggestion> {
     if (before.trimStart().startsWith("%%")) return null;
     if (!this.findEnclosingFence(editor, file, cursor.line)) return null;
 
-    // Frontmatter config block: complete keys and values; inside quoted or
-    // otherwise non-word values, suppress all completion.
-    const fmBlock = findFrontmatterBlock(
-      (index) => editor.getLine(index),
-      editor.lineCount() - 1,
+    // Frontmatter config block (scoped to this fence): complete keys and
+    // values; inside quoted or otherwise non-word values, suppress all
+    // completion.
+    const fmState = this.fenceFrontmatter(
+      editor,
+      file,
+      cursor.line,
+      cursor.ch,
     );
-    const inFrontmatter =
-      !!fmBlock &&
-      cursor.line > fmBlock.start &&
-      (fmBlock.end === null || cursor.line < fmBlock.end);
-    if (inFrontmatter) {
-      const frontmatter = getFrontmatterCompletion(
-        (index) => editor.getLine(index),
-        editor.lineCount() - 1,
-        cursor.line,
-        cursor.ch,
-      );
-      if (!frontmatter) return null;
+    if (fmState.inBlock) {
+      if (!fmState.completion) return null;
 
       const wordMatch = /[\w-]*$/.exec(before);
       const fromCh = cursor.ch - (wordMatch?.[0].length ?? 0);
@@ -143,21 +137,14 @@ export class MermaidEditorSuggest extends EditorSuggest<MermaidSuggestion> {
   }
 
   override getSuggestions(context: EditorSuggestContext): MermaidSuggestion[] {
-    const fmBlock = findFrontmatterBlock(
-      (index) => context.editor.getLine(index),
-      context.editor.lineCount() - 1,
+    const fmState = this.fenceFrontmatter(
+      context.editor,
+      context.file,
+      context.start.line,
+      context.start.ch + context.query.length,
     );
-    const inFrontmatter =
-      !!fmBlock &&
-      context.start.line > fmBlock.start &&
-      (fmBlock.end === null || context.start.line < fmBlock.end);
-    if (inFrontmatter) {
-      const frontmatter = getFrontmatterCompletion(
-        (index) => context.editor.getLine(index),
-        context.editor.lineCount() - 1,
-        context.start.line,
-        context.start.ch + context.query.length,
-      );
+    if (fmState.inBlock) {
+      const frontmatter = fmState.completion;
       if (!frontmatter) return [];
 
       const partial = context.query.toLowerCase();
@@ -322,6 +309,55 @@ export class MermaidEditorSuggest extends EditorSuggest<MermaidSuggestion> {
     }
 
     context.editor.replaceRange(insert, context.start, context.end);
+  }
+
+  /**
+   * Resolves the frontmatter block inside the mermaid fence that contains
+   * the cursor. In notes the document is the whole note, so the `---` block
+   * only exists relative to the fence content.
+   */
+  private fenceFrontmatter(
+    editor: Editor,
+    file: TFile | null,
+    line: number,
+    ch: number,
+  ): { inBlock: boolean; completion: FrontmatterCompletion | null } {
+    const fences = this.getFences(editor, file);
+    const fence = fences.find(
+      (item) => line >= item.contentStartLine && line <= item.contentEndLine,
+    );
+    if (!fence) return { inBlock: false, completion: null };
+
+    const count = fence.contentEndLine - fence.contentStartLine + 1;
+    const localLine = line - fence.contentStartLine;
+    const { prefix } = stripQuotePrefix(
+      editor.getLine(line),
+      fence.quoteDepth,
+    );
+    const localCh = Math.max(0, ch - prefix.length);
+
+    const getLocalLine = (index: number) =>
+      stripQuotePrefix(
+        editor.getLine(fence.contentStartLine + index),
+        fence.quoteDepth,
+      ).rest;
+
+    const block = findFrontmatterBlock(getLocalLine, count - 1);
+    const inBlock =
+      !!block &&
+      localLine > block.start &&
+      (block.end === null || localLine < block.end);
+    if (!inBlock) return { inBlock: false, completion: null };
+
+    return {
+      inBlock: true,
+      completion: getFrontmatterCompletion(
+        getLocalLine,
+        count - 1,
+        localLine,
+        localCh,
+      ),
+    };
   }
 
   private isFirstContentLine(editor: Editor, line: number): boolean {

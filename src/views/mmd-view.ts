@@ -327,7 +327,7 @@ export class MmdView extends TextFileView {
           syntaxHighlighting(mermaidHighlightStyle),
           foldByIndent(),
           frontmatterHighlighting(),
-          createFrontmatterInputSupport(() => true),
+          createFrontmatterInputSupport(() => true, false),
           autocompletion({
             override: [createMermaidCompletionSource(() => this.getSymbols())],
             icons: false,

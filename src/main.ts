@@ -81,8 +81,9 @@ export default class MermaidScribePlugin extends Plugin {
     this.registerEditorExtension(mdMermaidSupport(() => this.settings));
     this.registerEditorExtension(mdColorKeymap(this));
     this.registerEditorExtension(
-      createFrontmatterInputSupport((view, pos) =>
-        isInMermaidContent(view.state, pos),
+      createFrontmatterInputSupport(
+        (view, pos) => isInMermaidContent(view.state, pos),
+        true,
       ),
     );
     this.registerEditorSuggest(new MermaidEditorSuggest(this));
