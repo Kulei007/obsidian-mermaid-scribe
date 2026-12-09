@@ -144,22 +144,9 @@
   max-height: 288px;
 }
 
-.mermaid-scribe-editor .cm-tooltip.cm-tooltip-autocomplete > ul > li {
-  padding: 6px 12px !important;
-  margin-bottom: 1px;
-  border-radius: var(--radius-s, 4px);
-  white-space: normal !important;
-}
-
-.mermaid-scribe-editor .cm-tooltip.cm-tooltip-autocomplete > ul > li[aria-selected] {
-  background: var(--background-modifier-hover) !important;
-  color: var(--text-normal) !important;
-}
-
-.mermaid-scribe-editor .cm-tooltip-autocomplete .cm-completionLabel,
-.mermaid-scribe-editor .cm-tooltip-autocomplete .cm-completionDetail {
-  display: none !important;
-}
+/* Item rows and the aria-selected state are styled from the editor theme in
+   mmd-view.ts (EditorView.theme), which takes precedence over CodeMirror's
+   baseTheme, so no forced-priority declarations are used. */
 
 .mermaid-scribe-completion-item {
   display: flex;

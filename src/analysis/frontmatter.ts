@@ -293,7 +293,7 @@ export function extractFrontmatterConfig(code: string): ExtractedFrontmatterConf
   const body = lines.slice(block.start + 1, end).join("\n");
   let parsed: Record<string, unknown>;
   try {
-    parsed = parseYamlSubset(body) as Record<string, unknown>;
+    parsed = parseYamlSubset(body);
   } catch {
     return { hasBlock: true, config: null };
   }

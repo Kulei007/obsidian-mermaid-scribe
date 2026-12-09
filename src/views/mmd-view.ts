@@ -99,49 +99,36 @@ function highlightLabel(text: string, query: string): DocumentFragment {
     return fragment;
   }
   fragment.appendChild(document.createTextNode(text.slice(0, index)));
-  const matched = document.createElement("span");
-  matched.className = "mermaid-scribe-suggest-match";
-  matched.textContent = text.slice(index, index + query.length);
+  const matched = createSpan({
+    cls: "mermaid-scribe-suggest-match",
+    text: text.slice(index, index + query.length),
+  });
   fragment.appendChild(matched);
   fragment.appendChild(document.createTextNode(text.slice(index + query.length)));
   return fragment;
 }
 
-/** Two-line item DOM shared with the Markdown suggestions (label + name / type). */
+/** Single-row item DOM shared with the Markdown suggestions (label + name / type). */
 function buildCompletionItem(
   completion: Completion,
   state: EditorState,
 ): HTMLElement {
   const typed = completion as Completion & { name?: string };
-  const wrap = document.createElement("div");
-  wrap.className = "mermaid-scribe-completion-item";
-
-  const row = document.createElement("div");
-  row.className = "mermaid-scribe-suggest-row";
-
-  const label = document.createElement("span");
-  label.className = "mermaid-scribe-suggest-label";
+  const wrap = createDiv({ cls: "mermaid-scribe-completion-item" });
+  const row = wrap.createDiv({ cls: "mermaid-scribe-suggest-row" });
+  const label = row.createSpan({ cls: "mermaid-scribe-suggest-label" });
 
   const selection = state.selection.main;
   const line = state.doc.lineAt(selection.from);
   const before = line.text.slice(0, selection.from - line.from);
   const query = /[\w-]*$/.exec(before)?.[0] ?? "";
   label.appendChild(highlightLabel(typed.displayLabel || typed.label, query));
-  row.appendChild(label);
 
   if (typed.name) {
-    const name = document.createElement("span");
-    name.className = "mermaid-scribe-suggest-name";
-    name.textContent = typed.name;
-    row.appendChild(name);
+    row.createSpan({ cls: "mermaid-scribe-suggest-name", text: typed.name });
   }
-  wrap.appendChild(row);
-
   if (typed.detail) {
-    const detail = document.createElement("div");
-    detail.className = "mermaid-scribe-suggest-type";
-    detail.textContent = typed.detail;
-    wrap.appendChild(detail);
+    wrap.createDiv({ cls: "mermaid-scribe-suggest-type", text: typed.detail });
   }
 
   return wrap;
@@ -232,7 +219,7 @@ async function svgToPng(svg: string, scale: number): Promise<ArrayBuffer> {
     image.src = url;
   });
 
-  const canvas = document.createElement("canvas");
+  const canvas = createEl("canvas");
   canvas.width = Math.max(1, Math.round(width * scale));
   canvas.height = Math.max(1, Math.round(height * scale));
 
@@ -341,7 +328,7 @@ export class MmdView extends TextFileView {
               {
                 position: 10,
                 render: (completion, state) =>
-                  buildCompletionItem(completion as Completion, state),
+                  buildCompletionItem(completion, state),
               },
             ],
           }),
@@ -375,6 +362,22 @@ export class MmdView extends TextFileView {
             ".cm-selectionBackground, ::selection": {
               backgroundColor: "var(--text-selection)",
             },
+            // Completion popup: editor-theme rules take precedence over
+            // CodeMirror's baseTheme, so no `!important` is needed.
+            ".cm-tooltip.cm-tooltip-autocomplete > ul > li": {
+              padding: "6px 12px",
+              marginBottom: "1px",
+              borderRadius: "var(--radius-s, 4px)",
+              whiteSpace: "normal",
+            },
+            ".cm-tooltip.cm-tooltip-autocomplete > ul > li[aria-selected]": {
+              backgroundColor: "var(--background-modifier-hover)",
+              color: "var(--text-normal)",
+            },
+            ".cm-tooltip-autocomplete .cm-completionLabel, .cm-tooltip-autocomplete .cm-completionDetail":
+              {
+                display: "none",
+              },
             "&.cm-focused": { outline: "none" },
           }),
         ],
@@ -468,8 +471,7 @@ export class MmdView extends TextFileView {
         end: word.to,
         above: true,
         create: () => {
-          const dom = document.createElement("div");
-          dom.addClass("mermaid-scribe-hover");
+          const dom = createDiv({ cls: "mermaid-scribe-hover" });
           dom.createDiv({ cls: "mermaid-scribe-hover-title", text: symbol.name });
           dom.createDiv({
             text: t("hover.definition", {
@@ -517,8 +519,7 @@ export class MmdView extends TextFileView {
     // Render into an offscreen but attached container so Mermaid can measure
     // text, then swap it in. This also avoids stale async renders overwriting
     // a newer preview.
-    const staging = document.createElement("div");
-    staging.className = "mermaid-scribe-preview-staging";
+    const staging = createDiv({ cls: "mermaid-scribe-preview-staging" });
     previewEl.appendChild(staging);
 
     try {

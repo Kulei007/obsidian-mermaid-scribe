@@ -101,21 +101,20 @@ const ARROW_OPTIONS: Completion[] = ARROWS.map((label) => ({
 
 type NamedCompletion = Completion & { name?: string };
 
-const TEMPLATE_OPTIONS: Completion[] = DIAGRAM_TEMPLATES.map(
-  (template) =>
-    ({
-      label: template.header,
-      name: templateLabel(template),
-      type: "class",
-      detail: t("completion.templateDetail"),
-      apply: `${template.header}\n${template.body}`,
-    }) as NamedCompletion,
+const TEMPLATE_OPTIONS: NamedCompletion[] = DIAGRAM_TEMPLATES.map(
+  (template) => ({
+    label: template.header,
+    name: templateLabel(template),
+    type: "class",
+    detail: t("completion.templateDetail"),
+    apply: `${template.header}\n${template.body}`,
+  }),
 );
 
 function symbolOptions(symbols: MermaidSymbol[]): Completion[] {
   const keywordNames = new Set(KEYWORDS);
   const seen = new Set<string>();
-  const options: Completion[] = [];
+  const options: NamedCompletion[] = [];
 
   for (const symbol of symbols) {
     if (symbol.kind === "member") continue;
@@ -129,7 +128,7 @@ function symbolOptions(symbols: MermaidSymbol[]): Completion[] {
         kind: symbolKindLabel(symbol.kind),
         line: symbol.line,
       }),
-    } as NamedCompletion);
+    });
   }
 
   return options;

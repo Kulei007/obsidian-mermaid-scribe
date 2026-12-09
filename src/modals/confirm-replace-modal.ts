@@ -24,15 +24,18 @@ export class ConfirmReplaceModal extends Modal {
       .addButton((button) =>
         button.setButtonText(t("confirm.cancel")).onClick(() => this.close()),
       )
-      .addButton((button) =>
-        button
-          .setButtonText(t("confirm.replace"))
-          .setWarning()
-          .onClick(() => {
-            this.confirmed = true;
-            this.close();
-          }),
-      );
+      .addButton((button) => {
+        button.setButtonText(t("confirm.replace"));
+        if (typeof button.setDestructive === "function") {
+          button.setDestructive();
+        } else {
+          button.setWarning();
+        }
+        button.onClick(() => {
+          this.confirmed = true;
+          this.close();
+        });
+      });
   }
 
   onClose(): void {

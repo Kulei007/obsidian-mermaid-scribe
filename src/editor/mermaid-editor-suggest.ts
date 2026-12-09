@@ -95,7 +95,7 @@ export class MermaidEditorSuggest extends EditorSuggest<MermaidSuggestion> {
     // Skip label/string areas where word completion is noise.
     // Note: `{` is intentionally not checked because ER crow's-foot notation
     // (e.g. `||--o{`) contains an unmatched brace.
-    const opens = (before.match(/[\[(]/g) ?? []).length;
+    const opens = (before.match(/[[(]/g) ?? []).length;
     const closes = (before.match(/[\])]/g) ?? []).length;
     if (opens > closes) return null;
     if ((before.match(/\|/g) ?? []).length % 2 === 1) return null;

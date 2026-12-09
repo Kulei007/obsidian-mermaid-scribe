@@ -1,4 +1,9 @@
-import { App, PluginSettingTab, Setting } from "obsidian";
+import {
+  App,
+  PluginSettingTab,
+  Setting,
+  SettingDefinitionItem,
+} from "obsidian";
 import type MermaidScribePlugin from "./main";
 import { DIAGRAM_TEMPLATES } from "./templates";
 import { isMermaidParserAvailable } from "./editor/mermaid-diagnostics";
@@ -30,6 +35,141 @@ export class MermaidScribeSettingTab extends PluginSettingTab {
     super(app, plugin);
   }
 
+  private statusText(): string {
+    const active = this.plugin.isTakingOverMmdExtensions;
+    const wanted = this.plugin.settings.takeOverMmdExtensions;
+    let status = active
+      ? t("settings.status.active")
+      : t("settings.status.inactive");
+    if (active !== wanted) {
+      status += t("settings.status.reloadHint");
+    }
+    return status;
+  }
+
+  /**
+   * Declarative definitions (Obsidian 1.13+): makes the settings searchable
+   * in the app's settings search. `display()` is kept for older versions.
+   */
+  getSettingDefinitions(): SettingDefinitionItem[] {
+    const templateOptions: Record<string, string> = {};
+    for (const template of DIAGRAM_TEMPLATES) {
+      templateOptions[template.header] =
+        `${templateLabel(template)} (${template.header})`;
+    }
+
+    return [
+      {
+        name: t("settings.takeOver.name"),
+        desc: t("settings.takeOver.desc"),
+        control: { type: "toggle", key: "takeOverMmdExtensions" },
+      },
+      { name: t("settings.status.name"), desc: this.statusText() },
+      {
+        type: "group",
+        heading: t("settings.group.preview"),
+        items: [
+          {
+            name: t("settings.debounce.name"),
+            desc: t("settings.debounce.desc"),
+            control: {
+              type: "slider",
+              key: "previewDebounceMs",
+              min: 0,
+              max: 1000,
+              step: 50,
+              displayFormat: (value) => `${value} ms`,
+            },
+          },
+          {
+            name: t("settings.defaultType.name"),
+            desc: t("settings.defaultType.desc"),
+            control: {
+              type: "dropdown",
+              key: "defaultDiagramType",
+              options: templateOptions,
+            },
+          },
+          {
+            name: t("settings.themeSource.name"),
+            desc: t("settings.themeSource.desc"),
+            control: {
+              type: "dropdown",
+              key: "diagramThemeSource",
+              options: {
+                obsidian: t("settings.themeSource.obsidian"),
+                frontmatter: t("settings.themeSource.frontmatter"),
+              },
+            },
+          },
+        ],
+      },
+      {
+        type: "group",
+        heading: t("settings.group.markdownEditor"),
+        items: [
+          {
+            name: t("settings.mdHighlight.name"),
+            desc: t("settings.mdHighlight.desc"),
+            control: { type: "toggle", key: "mdHighlightingEnabled" },
+          },
+          {
+            name: t("settings.mdCompletion.name"),
+            desc: t("settings.mdCompletion.desc"),
+            control: { type: "toggle", key: "mdCompletionEnabled" },
+          },
+        ],
+      },
+      {
+        type: "group",
+        heading: t("settings.group.diagnostics"),
+        items: [
+          {
+            name: t("settings.diagnostics.name"),
+            desc: isMermaidParserAvailable()
+              ? t("settings.diagnostics.available")
+              : t("settings.diagnostics.unavailable"),
+          },
+        ],
+      },
+      {
+        type: "group",
+        heading: t("settings.group.maintenance"),
+        items: [
+          {
+            name: t("settings.reload.name"),
+            desc: t("settings.reload.desc"),
+            action: () => void this.plugin.reloadPlugin(),
+          },
+        ],
+      },
+    ];
+  }
+
+  /**
+   * Persists declarative-control changes (1.13+). Routes the settings that
+   * have runtime side effects through the plugin methods.
+   */
+  async setControlValue(key: string, value: unknown): Promise<void> {
+    if (key === "takeOverMmdExtensions") {
+      await this.plugin.updateTakeOverMmdExtensions(Boolean(value));
+      (this as unknown as { update?: () => void }).update?.();
+      return;
+    }
+
+    if (key === "diagramThemeSource") {
+      this.plugin.settings.diagramThemeSource =
+        value === "frontmatter" ? "frontmatter" : "obsidian";
+    } else {
+      const settings = this.plugin.settings as unknown as Record<string, unknown>;
+      settings[key] = value;
+    }
+    await this.plugin.saveSettings();
+    if (key === "diagramThemeSource") {
+      this.plugin.refreshMmdPreviews();
+    }
+  }
+
   display(): void {
     const { containerEl } = this;
     containerEl.empty();
@@ -46,18 +186,9 @@ export class MermaidScribeSettingTab extends PluginSettingTab {
           }),
       );
 
-    const active = this.plugin.isTakingOverMmdExtensions;
-    const wanted = this.plugin.settings.takeOverMmdExtensions;
-    let status = active
-      ? t("settings.status.active")
-      : t("settings.status.inactive");
-    if (active !== wanted) {
-      status += t("settings.status.reloadHint");
-    }
-
     new Setting(containerEl)
       .setName(t("settings.status.name"))
-      .setDesc(status);
+      .setDesc(this.statusText());
 
     new Setting(containerEl)
       .setName(t("settings.group.preview"))
@@ -70,7 +201,6 @@ export class MermaidScribeSettingTab extends PluginSettingTab {
         slider
           .setLimits(0, 1000, 50)
           .setValue(this.plugin.settings.previewDebounceMs)
-          .setDynamicTooltip()
           .onChange(async (value) => {
             this.plugin.settings.previewDebounceMs = value;
             await this.plugin.saveSettings();

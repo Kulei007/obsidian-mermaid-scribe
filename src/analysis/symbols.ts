@@ -116,7 +116,7 @@ function extractFlowchart(
 
 const PARTICIPANT_RE = /^\s*(?:participant|actor)\s+([\w-]+)(?:\s+as\s+(.+?))?\s*$/;
 const MESSAGE_RE =
-  /([\w-]+)\s*(?:-->>|->>|-->|->|--x|-x|--\)|-\))[\+\-]?\s*([\w-]+)\s*:/g;
+  /([\w-]+)\s*(?:-->>|->>|-->|->|--x|-x|--\)|-\))[+-]?\s*([\w-]+)\s*:/g;
 
 function extractSequence(
   lines: string[],
@@ -194,7 +194,7 @@ function extractClass(
   });
 }
 
-const ER_RELATION_RE = /([\w-]+)\s*[\|\}o\{]*[-\.]{2,}[\|\}o\{]*\s*([\w-]+)\s*:/g;
+const ER_RELATION_RE = /([\w-]+)\s*[|}o{]*[-.]{2,}[|}o{]*\s*([\w-]+)\s*:/g;
 
 function extractEr(lines: string[], symbols: Map<string, MermaidSymbol>): void {
   lines.forEach((raw, index) => {
