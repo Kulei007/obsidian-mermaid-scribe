@@ -116,7 +116,9 @@ export function createCodeCompletionKeys(
     const selection = view.state.selection.main;
     if (!selection.empty) return false;
     if (view.composing) return false;
-    if (completionStatus(view.state) !== null) return false;
+    // Only an open popup claims Tab/Enter (accepting a candidate). A pending
+    // popup must not swallow the trigger — `startCompletion` opens it at once.
+    if (completionStatus(view.state) === "active") return false;
 
     const pos = selection.from;
     if (!inMermaid(view, pos)) return false;
