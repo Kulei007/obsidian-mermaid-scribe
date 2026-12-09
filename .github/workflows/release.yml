@@ -13,6 +13,11 @@ permissions:
 jobs:
   release:
     runs-on: ubuntu-latest
+    env:
+      # This repository uses the SHA-256 object format; actions/checkout must
+      # initialize the runner's repository with the same format, otherwise
+      # every fetch fails with "mismatched algorithms".
+      GIT_DEFAULT_HASH: sha256
     steps:
       - name: Checkout
         uses: actions/checkout@v4
