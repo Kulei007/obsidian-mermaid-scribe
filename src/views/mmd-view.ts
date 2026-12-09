@@ -34,7 +34,10 @@ import { DIAGRAM_TEMPLATES, findTemplateByHeader } from "../templates";
 import { createMermaidCompletionSource } from "../editor/mermaid-completion";
 import { createColorKeymap } from "../editor/color-keymap";
 import { frontmatterHighlighting } from "../editor/frontmatter-highlight";
-import { createFrontmatterInputSupport } from "../editor/frontmatter-tab";
+import {
+  createFrontmatterInputSupport,
+  createFrontmatterTypingMenu,
+} from "../editor/frontmatter-tab";
 import {
   findFrontmatterBlock,
   firstHeaderLineAfterFrontmatter,
@@ -328,6 +331,7 @@ export class MmdView extends TextFileView {
           foldByIndent(),
           frontmatterHighlighting(),
           createFrontmatterInputSupport(() => true, false),
+          createFrontmatterTypingMenu(() => true, false),
           autocompletion({
             override: [createMermaidCompletionSource(() => this.getSymbols())],
             icons: false,

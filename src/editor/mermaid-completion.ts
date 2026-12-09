@@ -4,20 +4,10 @@ import {
   CompletionResult,
 } from "@codemirror/autocomplete";
 import { DIAGRAM_TEMPLATES } from "../templates";
-import {
-  configKeyLabel,
-  configValueLabel,
-  symbolKindLabel,
-  t,
-  templateLabel,
-} from "../i18n";
+import { symbolKindLabel, t, templateLabel } from "../i18n";
 import {
   findFrontmatterBlock,
   FRONTMATTER_SNIPPET,
-  FrontmatterCompletion,
-  getFrontmatterCompletion,
-  keyOptionsFor,
-  valueOptionsFor,
 } from "../analysis/frontmatter";
 import type { MermaidSymbol, SymbolKind } from "../analysis/symbols";
 
@@ -145,40 +135,6 @@ function symbolOptions(symbols: MermaidSymbol[]): Completion[] {
   return options;
 }
 
-/** Builds key/value completions for the frontmatter block. */
-function buildFrontmatterResult(
-  context: CompletionContext,
-  frontmatter: FrontmatterCompletion,
-): CompletionResult | null {
-  const word = context.matchBefore(/[\w-]*/);
-  const from = word ? word.from : context.pos;
-  const options: Completion[] = [];
-
-  if (frontmatter.kind === "values") {
-    const partial = frontmatter.partial.toLowerCase();
-    for (const value of valueOptionsFor(frontmatter.key)) {
-      if (partial && !value.toLowerCase().startsWith(partial)) continue;
-      options.push({
-        label: value,
-        name: configValueLabel(value),
-        detail: t("completion.frontmatterValue"),
-      } as NamedCompletion);
-    }
-  } else {
-    for (const key of keyOptionsFor(frontmatter.parentKey)) {
-      options.push({
-        label: `${key}:`,
-        name: configKeyLabel(key),
-        detail: t("completion.frontmatterKey"),
-      } as NamedCompletion);
-    }
-  }
-
-  return options.length > 0
-    ? { from, options, validFor: /^[\w-]*$/ }
-    : null;
-}
-
 export function completeMermaid(
   context: CompletionContext,
   symbols: MermaidSymbol[] = [],
@@ -188,22 +144,15 @@ export function completeMermaid(
   const lineIndex = lineObj.number - 1;
   const getLine = (index: number) => doc.line(index + 1).text;
 
-  // Frontmatter config block: complete keys/values there, and suppress every
-  // other completion (quoted values, hex colors, …).
+  // Frontmatter config block: its keys/values are completed by the shared
+  // floating menu (frontmatter-tab.ts) in both `.mmd` and Markdown editors,
+  // so the native popup stays silent there to avoid two stacked windows.
   const block = findFrontmatterBlock(getLine, doc.lines - 1);
   const inFrontmatter =
     !!block &&
     lineIndex > block.start &&
     (block.end === null || lineIndex < block.end);
-  if (inFrontmatter) {
-    const frontmatter = getFrontmatterCompletion(
-      getLine,
-      doc.lines - 1,
-      lineIndex,
-      context.pos - lineObj.from,
-    );
-    return frontmatter ? buildFrontmatterResult(context, frontmatter) : null;
-  }
+  if (inFrontmatter) return null;
 
   // Typing `---` on the first content line offers the full config block.
   const dash = context.matchBefore(/^-{1,3}$/);
