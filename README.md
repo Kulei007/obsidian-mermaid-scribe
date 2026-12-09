@@ -4,7 +4,7 @@
 
 An Obsidian plugin that turns `.mmd` / `.mermaid` files into a split editor with
 live preview, and upgrades `` ```mermaid `` code blocks in Markdown notes with
-highlighting, completion, formatting and inline diagnostics.
+highlighting, completion and inline diagnostics.
 
 Mermaid Scribe focuses on the **editing experience**: rendering is delegated to
 Obsidian's built-in Mermaid renderer, so previews always match the rest of your
@@ -20,7 +20,11 @@ vault.
   inside regular notes (comments, strings, arrows, keywords).
 - **Completion and hover** — diagram templates, keywords and arrows plus symbols
   parsed from the current diagram (nodes, participants, classes, entities,
-  states); hover a symbol to see where it is defined.
+  states); hover a symbol to see where it is defined. Press `Tab`, `Enter`,
+  `Space` or `:` inside mermaid code (notes or `.mmd`) to open completion.
+  Every completion window — typing, key-triggered and the config block — uses
+  the same single-row popup: inserted text on the left, friendly name
+  right-aligned, item type at the far right.
 - **Config frontmatter** — mermaid `--- ... ---` YAML blocks (`title`,
   `config.theme`, …) are highlighted; diagram-type detection and the
   "change type" command skip the block (switching types keeps it). Typing
@@ -28,9 +32,9 @@ vault.
   keys complete by level (`config:` → `theme` / `themeVariables` / …), and
   value candidates pop up right after `key:` (`theme:` → `default` /
   `forest` / `dark` / `neutral` / `base`, `look:` → `classic` / `handDrawn`,
-  `layout:` → `dagre` / `elk`). Completion items show two lines: the inserted
-  text with its friendly name on the right, and the item type underneath
-  (e.g. `title:` · 标题 · 配置项). Press `Tab` on a line inside the block to
+  `layout:` → `dagre` / `elk`). Items are single rows: inserted text with its
+  friendly name on the right and the item type at the far right (e.g.
+  `title:` · 标题 · 配置项). Press `Tab` on a line inside the block to
   indent and open the key/value candidates (arrow keys + Enter or mouse).
   Values starting with `#` are treated as YAML comments, so they need
   quotes — the editor warns when they are missing.
@@ -64,9 +68,12 @@ vault.
   - `Insert Mermaid color` — pick a color and insert its hex value (inside
     Mermaid blocks).
 
-Formatting is not included in this version.
-
 ## Installation
+
+### Community plugins
+
+Once the community listing is approved: **Settings → Community plugins →
+Browse**, search for **Mermaid Scribe** and install.
 
 ### Manual
 
