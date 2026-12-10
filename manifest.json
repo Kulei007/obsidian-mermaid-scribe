@@ -1,7 +1,7 @@
 {
   "id": "mermaid-scribe",
   "name": "Mermaid Scribe",
-  "version": "0.0.27",
+  "version": "0.0.28",
   "minAppVersion": "1.13.0",
   "description": "Edit .mmd files and Mermaid code blocks in Markdown with live preview, completion, highlighting and diagnostics.",
   "author": "Kulei007",
