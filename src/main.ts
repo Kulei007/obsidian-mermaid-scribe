@@ -16,6 +16,7 @@ import {
   createFrontmatterTypingMenu,
 } from "./editor/frontmatter-tab";
 import { createCodeCompletionKeys } from "./editor/code-completion-keys";
+import { snippetViewTracker } from "./editor/snippets";
 import { isInMermaidContent } from "./editor/mermaid-fence";
 import { renderMermaidInto } from "./rendering/diagram-render";
 import {
@@ -98,10 +99,12 @@ export default class MermaidScribePlugin extends Plugin {
     );
     this.registerEditorExtension(
       createCodeCompletionKeys(
+        this.app,
         (view, pos) => isInMermaidContent(view.state, pos),
         true,
       ),
     );
+    this.registerEditorExtension(snippetViewTracker());
     this.registerEditorSuggest(new MermaidEditorSuggest(this));
 
     this.registerMmdEmbeds();
@@ -178,6 +181,18 @@ export default class MermaidScribePlugin extends Plugin {
   }
 
   async reloadPlugin(): Promise<void> {
+    // Reloading only this plugin while its own settings tab is open leaves
+    // the settings page on a destroyed tab (blank). Reload the whole app
+    // through the core command instead; fall back to a plugin-only reload.
+    const commands = (
+      this.app as unknown as {
+        commands?: { executeCommandById?: (id: string) => boolean };
+      }
+    ).commands;
+    if (commands?.executeCommandById?.("app:reload")) {
+      return;
+    }
+
     const manager = (this.app as unknown as { plugins?: PluginManagerLike }).plugins;
     if (!manager?.disablePlugin || !manager?.enablePlugin) {
       new Notice(t("notice.reloadUnavailable"));

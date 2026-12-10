@@ -1,5 +1,11 @@
-import { completionStatus, startCompletion } from "@codemirror/autocomplete";
-import { indentMore, insertNewlineAndIndent } from "@codemirror/commands";
+import {
+  acceptCompletion,
+  completionStatus,
+  hasNextSnippetField,
+  hasPrevSnippetField,
+  startCompletion,
+} from "@codemirror/autocomplete";
+import { indentMore } from "@codemirror/commands";
 import { Extension, Prec, Text } from "@codemirror/state";
 import { EditorView, keymap } from "@codemirror/view";
 import { findFrontmatterBlock } from "../analysis/frontmatter";
@@ -7,8 +13,16 @@ import { extractSymbols } from "../analysis/symbols";
 import { DIAGRAM_TEMPLATES } from "../templates";
 import { symbolKindLabel, t, templateLabel } from "../i18n";
 import { isInFenceFrontmatterBlock } from "./fence-frontmatter";
+import type { App } from "obsidian";
 import { FrontmatterMenuItem, openFrontmatterMenu } from "./frontmatter-menu";
-import { ARROWS, KEYWORDS } from "./mermaid-completion";
+import {
+  ARROWS,
+  insertNoteMenu,
+  insertRectColor,
+  KEYWORDS,
+  openStyleSymbolMenu,
+} from "./mermaid-completion";
+import { handleSnippetTab, KEYWORD_SNIPPETS } from "./snippets";
 import {
   canonicalQuotePrefix,
   getCachedMermaidFences,
@@ -29,7 +43,11 @@ function inDocumentFrontmatter(doc: Text, pos: number): boolean {
 }
 
 /** Keyword/symbol/arrow/template candidates for the floating menu. */
-function floatingItems(view: EditorView, pos: number): FrontmatterMenuItem[] {
+function floatingItems(
+  view: EditorView,
+  pos: number,
+  app: App,
+): FrontmatterMenuItem[] {
   const doc = view.state.doc;
   const fence = getCachedMermaidFences(doc).find(
     (item) => pos >= item.contentFrom && pos <= item.contentTo,
@@ -41,26 +59,6 @@ function floatingItems(view: EditorView, pos: number): FrontmatterMenuItem[] {
   const atLineStart = line.text.slice(prefix.length, pos - line.from).trim() === "";
 
   const items: FrontmatterMenuItem[] = [];
-
-  if (atLineStart) {
-    const quote = canonicalQuotePrefix(fence.quoteDepth);
-    for (const template of DIAGRAM_TEMPLATES) {
-      const block = `${template.header}\n${template.body}`;
-      const insert =
-        fence.quoteDepth > 0
-          ? block
-              .split("\n")
-              .map((text) => (text.length > 0 ? `${quote}${text}` : quote.trimEnd()))
-              .join("\n")
-          : block;
-      items.push({
-        label: template.header,
-        insert,
-        name: templateLabel(template),
-        detail: t("completion.templateDetail"),
-      });
-    }
-  }
 
   const lines: string[] = [];
   for (let i = fence.contentStartLine; i <= fence.contentEndLine; i++) {
@@ -84,10 +82,47 @@ function floatingItems(view: EditorView, pos: number): FrontmatterMenuItem[] {
   }
 
   KEYWORDS.forEach((keyword) => {
+    if (keyword === "note") {
+      items.push({
+        label: keyword,
+        insert: keyword,
+        detail: t("completion.keywordDetail"),
+        run: (targetView, targetPos) => insertNoteMenu(targetView, targetPos),
+      });
+      return;
+    }
+    if (keyword === "rect") {
+      items.push({
+        label: keyword,
+        insert: keyword,
+        detail: t("completion.keywordDetail"),
+        run: (targetView, targetPos) =>
+          insertRectColor(targetView, targetPos, app),
+      });
+      return;
+    }
+    if (keyword === "style") {
+      items.push({
+        label: keyword,
+        insert: keyword,
+        detail: t("completion.keywordDetail"),
+        run: (targetView, targetPos) => {
+          const text = "style ";
+          targetView.dispatch({
+            changes: { from: targetPos, insert: text },
+            selection: { anchor: targetPos + text.length },
+          });
+          targetView.focus();
+          openStyleSymbolMenu(targetView, targetPos + text.length, app);
+        },
+      });
+      return;
+    }
     items.push({
       label: keyword,
       insert: keyword,
       detail: t("completion.keywordDetail"),
+      snippet: KEYWORD_SNIPPETS[keyword],
     });
   });
   ARROWS.forEach((arrow) => {
@@ -97,6 +132,27 @@ function floatingItems(view: EditorView, pos: number): FrontmatterMenuItem[] {
       detail: t("completion.arrowDetail"),
     });
   });
+
+  // Templates go last so a quick Enter accept picks a word, not a template.
+  if (atLineStart) {
+    const quote = canonicalQuotePrefix(fence.quoteDepth);
+    for (const template of DIAGRAM_TEMPLATES) {
+      const block = `${template.header}\n${template.body}`;
+      const insert =
+        fence.quoteDepth > 0
+          ? block
+              .split("\n")
+              .map((text) => (text.length > 0 ? `${quote}${text}` : quote.trimEnd()))
+              .join("\n")
+          : block;
+      items.push({
+        label: template.header,
+        insert,
+        name: templateLabel(template),
+        detail: t("completion.templateDetail"),
+      });
+    }
+  }
 
   return items;
 }
@@ -109,16 +165,17 @@ function floatingItems(view: EditorView, pos: number): FrontmatterMenuItem[] {
  * candidate with Enter/Tab still works.
  */
 export function createCodeCompletionKeys(
+  app: App,
   inMermaid: (view: EditorView, pos: number) => boolean,
   scopedToFence: boolean,
 ): Extension {
-  const eligible = (view: EditorView): boolean => {
+  const eligible = (view: EditorView, allowActivePopup: boolean): boolean => {
     const selection = view.state.selection.main;
     if (!selection.empty) return false;
     if (view.composing) return false;
-    // Only an open popup claims Tab/Enter (accepting a candidate). A pending
-    // popup must not swallow the trigger — `startCompletion` opens it at once.
-    if (completionStatus(view.state) === "active") return false;
+    if (!allowActivePopup && completionStatus(view.state) === "active") {
+      return false;
+    }
 
     const pos = selection.from;
     if (!inMermaid(view, pos)) return false;
@@ -127,13 +184,46 @@ export function createCodeCompletionKeys(
       : !inDocumentFrontmatter(view.state.doc, pos);
   };
 
+  /**
+   * Accepts the open popup's selected candidate. `acceptCompletion` refuses
+   * for 75 ms after the option list refreshed (interactionDelay), so a quick
+   * Enter/Tab right after typing would otherwise fall through to a newline or
+   * an indent. Retry shortly instead of losing the acceptance.
+   */
+  const acceptActiveCompletion = (view: EditorView): boolean => {
+    if (completionStatus(view.state) !== "active") return false;
+    if (acceptCompletion(view)) return true;
+    window.setTimeout(() => {
+      if (
+        view.dom.isConnected &&
+        view.hasFocus &&
+        completionStatus(view.state) === "active"
+      ) {
+        acceptCompletion(view);
+      }
+    }, 90);
+    return true;
+  };
+
+  /** Newline that keeps the current line's leading whitespace. */
+  const insertNewlineKeepingIndent = (view: EditorView): void => {
+    const pos = view.state.selection.main.from;
+    const line = view.state.doc.lineAt(pos);
+    const indent = /^[ \t]*/.exec(line.text)?.[0] ?? "";
+    view.dispatch({
+      changes: { from: pos, insert: `\n${indent}` },
+      selection: { anchor: pos + 1 + indent.length },
+      scrollIntoView: true,
+    });
+  };
+
   const fire = (view: EditorView): void => {
     if (!scopedToFence) {
       startCompletion(view);
       return;
     }
     const pos = view.state.selection.main.from;
-    const items = floatingItems(view, pos);
+    const items = floatingItems(view, pos, app);
     if (items.length > 0) {
       openFrontmatterMenu(view, pos, items);
     }
@@ -144,7 +234,20 @@ export function createCodeCompletionKeys(
       {
         key: "Tab",
         run: (view) => {
-          if (!eligible(view)) return false;
+          // Markdown editors: Tab walks the placeholders of the last
+          // accepted snippet before any other Tab behavior.
+          if (handleSnippetTab(view, false)) return true;
+          if (!eligible(view, true)) return false;
+          // Inside an active snippet Tab moves to the next placeholder.
+          if (
+            hasNextSnippetField(view.state) ||
+            hasPrevSnippetField(view.state)
+          ) {
+            return false;
+          }
+          // An open popup hands Tab its selected candidate; otherwise Tab
+          // indents and re-opens completion.
+          if (acceptActiveCompletion(view)) return true;
           indentMore(view);
           fire(view);
           return true;
@@ -153,8 +256,9 @@ export function createCodeCompletionKeys(
       {
         key: "Enter",
         run: (view) => {
-          if (!eligible(view)) return false;
-          insertNewlineAndIndent(view);
+          if (!eligible(view, true)) return false;
+          if (acceptActiveCompletion(view)) return true;
+          insertNewlineKeepingIndent(view);
           fire(view);
           return true;
         },
@@ -162,7 +266,7 @@ export function createCodeCompletionKeys(
       {
         key: "Space",
         run: (view) => {
-          if (!eligible(view)) return false;
+          if (!eligible(view, false)) return false;
           const pos = view.state.selection.main.from;
           view.dispatch({
             changes: { from: pos, insert: " " },
@@ -175,7 +279,7 @@ export function createCodeCompletionKeys(
       {
         key: ":",
         run: (view) => {
-          if (!eligible(view)) return false;
+          if (!eligible(view, false)) return false;
           const pos = view.state.selection.main.from;
           view.dispatch({
             changes: { from: pos, insert: ":" },
@@ -184,6 +288,10 @@ export function createCodeCompletionKeys(
           fire(view);
           return true;
         },
+      },
+      {
+        key: "Shift-Tab",
+        run: (view: EditorView) => handleSnippetTab(view, true),
       },
     ]),
   );

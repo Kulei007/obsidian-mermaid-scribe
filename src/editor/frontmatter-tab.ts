@@ -48,21 +48,32 @@ function frontmatterAt(
   );
 }
 
+function valueItems(key: string): FrontmatterMenuItem[] {
+  return valueOptionsFor(key).map((value) => ({
+    label: value,
+    insert: value,
+    name: configValueLabel(value),
+    detail: t("completion.frontmatterValue"),
+  }));
+}
+
 function menuItems(frontmatter: FrontmatterCompletion): FrontmatterMenuItem[] {
   if (frontmatter.kind === "values") {
-    return valueOptionsFor(frontmatter.key).map((value) => ({
-      label: value,
-      insert: value,
-      name: configValueLabel(value),
-      detail: t("completion.frontmatterValue"),
-    }));
+    return valueItems(frontmatter.key);
   }
-  return keyOptionsFor(frontmatter.parentKey).map((key) => ({
-    label: `${key}:`,
-    insert: `${key}:`,
-    name: configKeyLabel(key),
-    detail: t("completion.frontmatterKey"),
-  }));
+  return keyOptionsFor(frontmatter.parentKey).map((key) => {
+    const item: FrontmatterMenuItem = {
+      label: `${key}:`,
+      insert: `${key}:`,
+      name: configKeyLabel(key),
+      detail: t("completion.frontmatterKey"),
+    };
+    const values = valueItems(key);
+    if (values.length > 0) {
+      item.values = values;
+    }
+    return item;
+  });
 }
 
 function openMenuAtCursor(view: EditorView, scopedToFence: boolean): void {
@@ -170,8 +181,19 @@ export function createFrontmatterTypingMenu(
 ): Extension {
   return ViewPlugin.fromClass(
     class {
+      /**
+       * IME fix: while a composition is active its keystrokes must not open
+       * the menu (they drive the candidate window), but the commit update
+       * often carries no doc change — so re-evaluate when composing ends.
+       */
+      private wasComposing = false;
+
       update(update: ViewUpdate) {
-        if (!update.docChanged || update.view.composing) return;
+        const composing = update.view.composing;
+        const compositionEnded = this.wasComposing && !composing;
+        this.wasComposing = composing;
+        if (composing) return;
+        if (!update.docChanged && !compositionEnded) return;
         if (isInsertGuardActive()) return;
 
         const view = update.view;

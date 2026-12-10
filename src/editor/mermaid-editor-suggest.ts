@@ -14,8 +14,21 @@ import {
   scanMermaidFences,
   stripQuotePrefix,
 } from "./mermaid-fence";
-import { KEYWORDS } from "./mermaid-completion";
-import { isInsertGuardActive } from "./frontmatter-menu";
+import {
+  KEYWORDS,
+  notePositionItems,
+  openStyleSymbolMenu,
+} from "./mermaid-completion";
+import { isInsertGuardActive, openFrontmatterMenu } from "./frontmatter-menu";
+import {
+  getLastFocusedView,
+  KEYWORD_SNIPPETS,
+  parseSnippetTemplate,
+  setActiveSnippet,
+  snippetPositions,
+  withLineAffinity,
+} from "./snippets";
+import { openColorMenu } from "./color-menu";
 import {
   findFrontmatterBlock,
   FRONTMATTER_SNIPPET,
@@ -28,6 +41,8 @@ export interface MermaidSuggestion {
   name?: string;
   detail?: string;
   apply?: string;
+  /** VSCode-style snippet template with `${n:text}` placeholders. */
+  snippet?: string;
   matchText: string;
   priority: number;
   order: number;
@@ -181,6 +196,7 @@ export class MermaidEditorSuggest extends EditorSuggest<MermaidSuggestion> {
       candidates.push({
         label: keyword,
         detail: t("completion.keywordDetail"),
+        snippet: KEYWORD_SNIPPETS[keyword],
         matchText: keyword.toLowerCase(),
         priority: 50,
         order: index,
@@ -247,6 +263,91 @@ export class MermaidEditorSuggest extends EditorSuggest<MermaidSuggestion> {
           )
           .join("\n");
       }
+    }
+
+    // Chained keyword flows (the Markdown side drives them through the
+    // editor API + the plugin's floating menus):
+    //   rect → `rect rgba(` and the color components menu
+    //   note → `note ` and the placement menu (over / right of / left of)
+    if (value.label === "rect") {
+      const text = "rect rgba(";
+      context.editor.replaceRange(text, context.start, context.end);
+      const caret = {
+        line: context.start.line,
+        ch: context.start.ch + text.length,
+      };
+      context.editor.setSelection(caret, caret);
+      const view = getLastFocusedView();
+      if (view) {
+        const line = view.state.doc.line(
+          Math.min(caret.line + 1, view.state.doc.lines),
+        );
+        openColorMenu({
+          app: this.plugin.app,
+          view,
+          pos: line.from + caret.ch,
+          format: "rgba",
+          mode: "components",
+        });
+      }
+      return;
+    }
+
+    if (value.label === "note") {
+      const text = "note ";
+      context.editor.replaceRange(text, context.start, context.end);
+      const caret = {
+        line: context.start.line,
+        ch: context.start.ch + text.length,
+      };
+      context.editor.setSelection(caret, caret);
+      const view = getLastFocusedView();
+      if (view) {
+        const line = view.state.doc.line(
+          Math.min(caret.line + 1, view.state.doc.lines),
+        );
+        openFrontmatterMenu(view, line.from + caret.ch, notePositionItems(), {
+          tabApplies: true,
+        });
+      }
+      return;
+    }
+
+    if (value.label === "style") {
+      const text = "style ";
+      context.editor.replaceRange(text, context.start, context.end);
+      const caret = {
+        line: context.start.line,
+        ch: context.start.ch + text.length,
+      };
+      context.editor.setSelection(caret, caret);
+      const view = getLastFocusedView();
+      if (view) {
+        const line = view.state.doc.line(
+          Math.min(caret.line + 1, view.state.doc.lines),
+        );
+        openStyleSymbolMenu(view, line.from + caret.ch, this.plugin.app);
+      }
+      return;
+    }
+
+    // Snippets: insert the template with the current line's indentation and
+    // select its first placeholder; Tab/Shift-Tab move between placeholders.
+    if (value.snippet) {
+      const lineText = context.editor.getLine(context.start.line) ?? "";
+      const parsed = parseSnippetTemplate(
+        withLineAffinity(value.snippet, lineText),
+      );
+      context.editor.replaceRange(parsed.text, context.start, context.end);
+      const slots = snippetPositions(context.start, parsed);
+      setActiveSnippet(slots);
+      if (slots[0]) {
+        context.editor.setSelection(
+          { line: slots[0].line, ch: slots[0].ch },
+          { line: slots[0].line, ch: slots[0].ch + slots[0].length },
+        );
+      }
+      return;
     }
 
     context.editor.replaceRange(insert, context.start, context.end);

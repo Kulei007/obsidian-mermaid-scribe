@@ -134,7 +134,14 @@ export class MermaidScribeSettingTab extends PluginSettingTab {
           {
             name: t("settings.reload.name"),
             desc: t("settings.reload.desc"),
-            action: () => void this.plugin.reloadPlugin(),
+            render: (setting) => {
+              setting.addButton((button) =>
+                button
+                  .setButtonText(t("settings.reload.button"))
+                  .setCta()
+                  .onClick(() => void this.plugin.reloadPlugin()),
+              );
+            },
           },
         ],
       },

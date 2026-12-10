@@ -1,10 +1,22 @@
 import type { EditorView } from "@codemirror/view";
+import { applySnippetInView } from "./snippets";
 
 export interface FrontmatterMenuItem {
   label: string;
   insert: string;
   name?: string;
   detail?: string;
+  /** Follow-up candidates opened right after this item is applied. */
+  values?: FrontmatterMenuItem[];
+  /** Snippet template applied instead of `insert` (placeholder chaining). */
+  snippet?: string;
+  /** Custom apply behavior (chained flows like note / rect). */
+  run?: (view: EditorView, pos: number) => void;
+}
+
+export interface FrontmatterMenuOptions {
+  /** Tab applies the active item instead of closing the menu. */
+  tabApplies?: boolean;
 }
 
 let activeMenu: { destroy(): void } | null = null;
@@ -48,6 +60,7 @@ export function openFrontmatterMenu(
   view: EditorView,
   pos: number,
   items: FrontmatterMenuItem[],
+  options: FrontmatterMenuOptions = {},
 ): boolean {
   if (items.length === 0) return false;
   closeFrontmatterMenu();
@@ -59,11 +72,25 @@ export function openFrontmatterMenu(
   const apply = (item: FrontmatterMenuItem) => {
     closeFrontmatterMenu();
     insertGuardUntil = Date.now() + 150;
+    if (item.run) {
+      item.run(view, pos);
+      return;
+    }
+    if (item.snippet) {
+      applySnippetInView(view, pos, item.snippet);
+      return;
+    }
+    const anchor = pos + item.insert.length;
     view.dispatch({
       changes: { from: pos, insert: item.insert },
-      selection: { anchor: pos + item.insert.length },
+      selection: { anchor },
     });
     view.focus();
+    // PlantUML-style chaining: a key with known values immediately offers
+    // its value candidates (Tab accepts in this follow-up menu).
+    if (item.values && item.values.length > 0) {
+      openFrontmatterMenu(view, anchor, item.values, { tabApplies: true });
+    }
   };
 
   const buttons: HTMLElement[] = [];
@@ -118,6 +145,11 @@ export function openFrontmatterMenu(
       return;
     }
     if (event.key === "Tab") {
+      if (options.tabApplies) {
+        event.preventDefault();
+        apply(items[activeIndex]);
+        return;
+      }
       // Close and let the editor keymap indent and re-open the menu.
       closeFrontmatterMenu();
       return;

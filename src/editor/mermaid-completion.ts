@@ -3,13 +3,19 @@ import {
   CompletionContext,
   CompletionResult,
 } from "@codemirror/autocomplete";
+import type { EditorView } from "@codemirror/view";
 import { DIAGRAM_TEMPLATES } from "../templates";
 import { symbolKindLabel, t, templateLabel } from "../i18n";
 import {
   findFrontmatterBlock,
   FRONTMATTER_SNIPPET,
 } from "../analysis/frontmatter";
-import type { MermaidSymbol, SymbolKind } from "../analysis/symbols";
+import {
+  extractSymbols,
+  MermaidSymbol,
+  SymbolKind,
+} from "../analysis/symbols";
+import { getCachedMermaidFences, stripQuotePrefix } from "./mermaid-fence";
 
 export const KEYWORDS = [
   "flowchart",
@@ -87,11 +93,238 @@ const KIND_TO_COMPLETION: Record<SymbolKind, string> = {
   state: "enum",
 };
 
-const KEYWORD_OPTIONS: Completion[] = KEYWORDS.map((label) => ({
-  label,
-  type: "keyword",
-  detail: t("completion.keywordDetail"),
-}));
+import type { App } from "obsidian";
+import { openColorMenu } from "./color-menu";
+import { FrontmatterMenuItem, openFrontmatterMenu } from "./frontmatter-menu";
+import { KEYWORD_SNIPPETS, snippetCompletionWithIndent } from "./snippets";
+
+/**
+ * `rect` and `note` get dedicated chained flows instead of a plain snippet:
+ * rect opens the color components menu, note asks for its placement first.
+ */
+const SPECIAL_KEYWORDS = new Set(["rect", "note", "style", "classDef"]);
+
+const KEYWORD_OPTIONS: Completion[] = KEYWORDS.flatMap((label) => {
+  if (SPECIAL_KEYWORDS.has(label)) return [];
+  const base: Completion = {
+    label,
+    type: "keyword",
+    detail: t("completion.keywordDetail"),
+  };
+  const template = KEYWORD_SNIPPETS[label];
+  return [template ? snippetCompletionWithIndent(template, base) : base];
+});
+
+export function notePositionItems(): FrontmatterMenuItem[] {
+  const detail = t("completion.notePosition");
+  return [
+    { label: "over", insert: "over", detail, snippet: "over ${1:A,B}: ${2:text}" },
+    {
+      label: "right of",
+      insert: "right of",
+      detail,
+      snippet: "right of ${1:A}: ${2:text}",
+    },
+    {
+      label: "left of",
+      insert: "left of",
+      detail,
+      snippet: "left of ${1:A}: ${2:text}",
+    },
+  ];
+}
+
+/** Inserts `note ` at the cursor and offers the placement candidates. */
+export function insertNoteMenu(view: EditorView, pos: number): void {
+  const text = "note ";
+  view.dispatch({
+    changes: { from: pos, insert: text },
+    selection: { anchor: pos + text.length },
+  });
+  view.focus();
+  openFrontmatterMenu(view, pos + text.length, notePositionItems(), {
+    tabApplies: true,
+  });
+}
+
+/** Inserts `rect rgba(` at the cursor and opens the color components menu. */
+export function insertRectColor(view: EditorView, pos: number, app?: App): void {
+  const text = "rect rgba(";
+  view.dispatch({
+    changes: { from: pos, insert: text },
+    selection: { anchor: pos + text.length },
+  });
+  view.focus();
+  if (app) {
+    openColorMenu({
+      app,
+      view,
+      pos: pos + text.length,
+      format: "rgba",
+      mode: "components",
+    });
+  }
+}
+
+function noteOption(): Completion {
+  return {
+    label: "note",
+    type: "keyword",
+    detail: t("completion.keywordDetail"),
+    apply: (view, _completion, from, to) => {
+      view.dispatch({
+        changes: { from, to, insert: "note " },
+        selection: { anchor: from + 5 },
+      });
+      view.focus();
+      openFrontmatterMenu(view, from + 5, notePositionItems(), {
+        tabApplies: true,
+      });
+    },
+  };
+}
+
+function rectOption(app?: App): Completion {
+  return {
+    label: "rect",
+    type: "keyword",
+    detail: t("completion.keywordDetail"),
+    apply: (view, _completion, from, to) => {
+      const text = "rect rgba(";
+      view.dispatch({
+        changes: { from, to, insert: text },
+        selection: { anchor: from + text.length },
+      });
+      view.focus();
+      if (app) {
+        openColorMenu({
+          app,
+          view,
+          pos: from + text.length,
+          format: "rgba",
+          mode: "components",
+        });
+      }
+    },
+  };
+}
+
+/** `fill:` / `stroke:` / `color:` open the swatch menu right after the colon. */
+function styleAttributeItems(app?: App): FrontmatterMenuItem[] {
+  const detail = t("completion.styleAttribute");
+  const colorAttr = (label: string): FrontmatterMenuItem => ({
+    label,
+    insert: label,
+    detail,
+    run: (view, pos) => {
+      view.dispatch({
+        changes: { from: pos, insert: label },
+        selection: { anchor: pos + label.length },
+      });
+      view.focus();
+      if (app) {
+        openColorMenu({
+          app,
+          view,
+          pos: pos + label.length,
+          format: "hex",
+          mode: "full",
+        });
+      }
+    },
+  });
+  return [
+    colorAttr("fill:"),
+    colorAttr("stroke:"),
+    colorAttr("color:"),
+    { label: "stroke-width:", insert: "stroke-width:", detail },
+    { label: "opacity:", insert: "opacity:", detail },
+  ];
+}
+
+/**
+ * Symbols of the diagram around `pos`: in notes the document is the whole
+ * note, so parse only the enclosing fence's content (the `.mmd` view has no
+ * fences and parses its whole document).
+ */
+function symbolsAround(view: EditorView, pos: number): MermaidSymbol[] {
+  const doc = view.state.doc;
+  const fence = getCachedMermaidFences(doc).find(
+    (item) => pos >= item.contentFrom && pos <= item.contentTo,
+  );
+  if (!fence) return extractSymbols(doc.toString());
+  const lines: string[] = [];
+  for (let i = fence.contentStartLine; i <= fence.contentEndLine; i++) {
+    lines.push(stripQuotePrefix(doc.line(i + 1).text, fence.quoteDepth).rest);
+  }
+  return extractSymbols(lines.join("\n"));
+}
+
+/**
+ * After `style ` the next token is a diagram node: offer the parsed symbols,
+ * then chain into the attribute menu (which chains into the color menu).
+ */
+export function openStyleSymbolMenu(
+  view: EditorView,
+  pos: number,
+  app?: App,
+): void {
+  const symbols = symbolsAround(view, pos).filter(
+    (symbol) => symbol.kind !== "member",
+  );
+  const items: FrontmatterMenuItem[] = symbols.map((symbol) => ({
+    label: symbol.name,
+    insert: symbol.name,
+    name: symbol.label,
+    detail: t("completion.symbolDetail", {
+      kind: symbolKindLabel(symbol.kind),
+      line: symbol.line,
+    }),
+    run: (targetView, targetPos) => {
+      const text = `${symbol.name} `;
+      targetView.dispatch({
+        changes: { from: targetPos, insert: text },
+        selection: { anchor: targetPos + text.length },
+      });
+      targetView.focus();
+      openFrontmatterMenu(
+        targetView,
+        targetPos + text.length,
+        styleAttributeItems(app),
+        { tabApplies: true },
+      );
+    },
+  }));
+  if (items.length > 0) {
+    openFrontmatterMenu(view, pos, items, { tabApplies: true });
+  }
+}
+
+function styleOption(app?: App): Completion {
+  return {
+    label: "style",
+    type: "keyword",
+    detail: t("completion.keywordDetail"),
+    apply: (view, _completion, from, to) => {
+      const text = "style ";
+      view.dispatch({
+        changes: { from, to, insert: text },
+        selection: { anchor: from + text.length },
+      });
+      view.focus();
+      openStyleSymbolMenu(view, from + text.length, app);
+    },
+  };
+}
+
+function classDefOption(): Completion {
+  const base: Completion = {
+    label: "classDef",
+    type: "keyword",
+    detail: t("completion.keywordDetail"),
+  };
+  return snippetCompletionWithIndent(KEYWORD_SNIPPETS.classDef, base);
+}
 
 const ARROW_OPTIONS: Completion[] = ARROWS.map((label) => ({
   label,
@@ -137,6 +370,7 @@ function symbolOptions(symbols: MermaidSymbol[]): Completion[] {
 export function completeMermaid(
   context: CompletionContext,
   symbols: MermaidSymbol[] = [],
+  app?: App,
 ): CompletionResult | null {
   const doc = context.state.doc;
   const lineObj = doc.lineAt(context.pos);
@@ -186,11 +420,17 @@ export function completeMermaid(
   const beforeCursor = line.text.slice(0, context.pos - line.from);
   const atLineStart = beforeCursor.trim() === "";
 
+  // Templates go last so a quick Enter/Tab accept picks a keyword rather
+  // than replacing the line with a whole template.
   const options = [
-    ...(atLineStart ? TEMPLATE_OPTIONS : []),
     ...KEYWORD_OPTIONS,
+    noteOption(),
+    rectOption(app),
+    styleOption(app),
+    classDefOption(),
     ...ARROW_OPTIONS,
     ...symbolOptions(symbols),
+    ...(atLineStart ? TEMPLATE_OPTIONS : []),
   ];
 
   return {
@@ -208,7 +448,10 @@ export function mermaidCompletionSource(
 }
 
 /** Completion source that resolves symbols lazily on each trigger. */
-export function createMermaidCompletionSource(getSymbols: () => MermaidSymbol[]) {
+export function createMermaidCompletionSource(
+  getSymbols: () => MermaidSymbol[],
+  app?: App,
+) {
   return (context: CompletionContext): CompletionResult | null =>
-    completeMermaid(context, getSymbols());
+    completeMermaid(context, getSymbols(), app);
 }

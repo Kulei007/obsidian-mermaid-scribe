@@ -61,9 +61,14 @@ export function openColorMenu(options: OpenColorMenuOptions): void {
 
   const insertText = (insert: string, cursorExtra = 0) => {
     closeColorMenu();
+    // Replace the current selection when there is one (e.g. a snippet
+    // placeholder selected by the user before typing `#`).
+    const selection = view.state.selection.main;
+    const from = selection.empty ? pos : Math.min(pos, selection.from);
+    const to = selection.empty ? pos : Math.max(pos, selection.to);
     view.dispatch({
-      changes: { from: pos, insert },
-      selection: { anchor: pos + insert.length + cursorExtra },
+      changes: { from, to, insert },
+      selection: { anchor: from + insert.length + cursorExtra },
     });
     view.focus();
   };
@@ -79,7 +84,8 @@ export function openColorMenu(options: OpenColorMenuOptions): void {
 
     const effective: ColorFormat =
       alpha !== undefined && alpha < 1 ? "rgba" : format;
-    insertText(formatColor(hex, effective, alpha ?? 1));
+    const value = formatColor(hex, effective, alpha ?? 1);
+    insertText(effective === "hex" ? value.toUpperCase() : value);
   };
 
   const quick = dom.createDiv({ cls: "mermaid-scribe-color-menu-quick" });

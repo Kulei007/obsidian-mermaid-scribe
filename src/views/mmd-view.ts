@@ -337,9 +337,14 @@ export class MmdView extends TextFileView {
           frontmatterHighlighting(),
           createFrontmatterInputSupport(() => true, false),
           createFrontmatterTypingMenu(() => true, false),
-          createCodeCompletionKeys(() => true, false),
+          createCodeCompletionKeys(this.plugin.app, () => true, false),
           autocompletion({
-            override: [createMermaidCompletionSource(() => this.getSymbols())],
+            override: [
+              createMermaidCompletionSource(
+                () => this.getSymbols(),
+                this.plugin.app,
+              ),
+            ],
             icons: false,
             addToOptions: [
               {

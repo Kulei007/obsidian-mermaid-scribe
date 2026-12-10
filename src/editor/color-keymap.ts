@@ -20,8 +20,9 @@ export function createColorKeymap(
       {
         key: "#",
         run: (view) => {
+          // A non-empty selection is allowed: picking a color replaces it
+          // (e.g. a selected snippet placeholder like `#DAE8FC`).
           const selection = view.state.selection.main;
-          if (!selection.empty) return false;
           const pos = selection.from;
           if (!inMermaid(view, pos)) return false;
 

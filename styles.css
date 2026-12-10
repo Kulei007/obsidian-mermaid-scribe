@@ -174,8 +174,22 @@
   border: 1px solid var(--background-modifier-border);
 }
 
-.mermaid-scribe-color-hex {
+.mermaid-scribe-color-fields {
+  display: flex;
   flex: 1;
+  gap: 8px;
+  min-width: 0;
+}
+
+.mermaid-scribe-color-hex {
+  flex: 0 1 42%;
+  min-width: 0;
+  font-family: var(--font-monospace);
+}
+
+.mermaid-scribe-color-rgba {
+  flex: 1 1 auto;
+  min-width: 0;
   font-family: var(--font-monospace);
 }
 
@@ -186,6 +200,30 @@
   border: none;
   background: none;
   cursor: pointer;
+}
+
+.mermaid-scribe-color-alpha {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 4px 0 12px;
+}
+
+.mermaid-scribe-color-alpha-label {
+  font-size: var(--font-ui-smaller);
+  color: var(--text-muted);
+}
+
+.mermaid-scribe-color-alpha-slider {
+  flex: 1;
+}
+
+.mermaid-scribe-color-alpha-value {
+  min-width: 2.5em;
+  text-align: right;
+  font-family: var(--font-monospace);
+  font-size: var(--font-ui-smaller);
+  color: var(--text-muted);
 }
 
 .mermaid-scribe-color-label {
