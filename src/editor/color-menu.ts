@@ -96,10 +96,8 @@ export function openColorMenu(options: OpenColorMenuOptions): void {
       cls: "mermaid-scribe-color-menu-swatch",
       attr: { type: "button", "aria-label": fill },
     });
-    swatch.setCssProps({
-      "--ms-fill": fill,
-      "--ms-stroke": QUICK_STROKES[index] ?? fill,
-    });
+    swatch.style.backgroundColor = fill;
+    swatch.style.borderColor = QUICK_STROKES[index] ?? fill;
     swatch.addEventListener("mousedown", (event) => event.preventDefault());
     swatch.addEventListener("click", () => pick(fill));
   });

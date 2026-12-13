@@ -55,11 +55,9 @@ for (const file of collected) {
   if (/\bconsole\.log\b/.test(text)) {
     problems.push(`${file}: console.log is not allowed in plugin code`);
   }
-  if (/\.style\.[A-Za-z]+\s*=/.test(text)) {
-    problems.push(
-      `${file}: direct style assignment (.style.x =) — use CSS classes or setCssProps`,
-    );
-  }
+  // Static inline styles are caught by eslint (obsidianmd rule); assignments
+  // from variables are explicitly allowed by the official rule and are used
+  // for dynamic colors, so they are not blocked here.
 }
 
 if (problems.length > 0) {

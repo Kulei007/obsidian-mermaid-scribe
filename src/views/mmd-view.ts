@@ -868,9 +868,10 @@ export class MmdView extends TextFileView {
       this.diagramHeight = 0;
       return false;
     }
-    // Drop Mermaid's inline size caps; the canvas CSS provides
-    // `max-width/max-height: none` and the pinned pixel size is dynamic.
-    svg.removeAttribute("style");
+    // Drop Mermaid's inline size caps only — the rest of the inline style
+    // (theme variables) must stay.
+    svg.style.removeProperty("max-width");
+    svg.style.removeProperty("max-height");
     svg.setCssProps({
       width: `${width}px`,
       height: `${height}px`,
@@ -1051,8 +1052,9 @@ export class MmdView extends TextFileView {
     const clone = svg.cloneNode(true) as SVGElement;
     clone.setAttribute("xmlns", "http://www.w3.org/2000/svg");
     clone.setAttribute("xmlns:xlink", "http://www.w3.org/1999/xlink");
-    // Strip the view's interactive sizing; export at the base size.
-    clone.removeAttribute("style");
+    // Strip the view's size caps only; export at the base size.
+    clone.style.removeProperty("max-width");
+    clone.style.removeProperty("max-height");
     clone.setCssProps({
       width: `${this.diagramWidth || svg.clientWidth || 800}px`,
       height: this.diagramHeight ? `${this.diagramHeight}px` : "auto",
