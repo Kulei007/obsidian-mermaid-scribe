@@ -1,3 +1,4 @@
+import { closeCompletion } from "@codemirror/autocomplete";
 import { Extension, Prec } from "@codemirror/state";
 import { EditorView, keymap } from "@codemirror/view";
 import { isInMermaidContent } from "./mermaid-fence";
@@ -31,6 +32,9 @@ export function createColorKeymap(
             line.text.slice(0, pos - line.from),
           );
 
+          // The completion popup may still be open from typing: close it so
+          // the color menu is not stacked on top of a second window.
+          closeCompletion(view);
           openColorMenu({
             app: plugin.app,
             view,
@@ -62,6 +66,7 @@ export function createColorKeymap(
             changes: { from: pos, insert: "(" },
             selection: { anchor: pos + 1 },
           });
+          closeCompletion(view);
           openColorMenu({
             app: plugin.app,
             view,

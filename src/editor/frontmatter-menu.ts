@@ -40,15 +40,17 @@ function placeMenu(dom: HTMLElement, view: EditorView, pos: number): void {
   if (!coords) return;
 
   const margin = 8;
-  dom.style.left = `${Math.max(margin, Math.min(coords.left, window.innerWidth - 220))}px`;
-  dom.style.top = `${coords.bottom + 4}px`;
+  dom.setCssProps({
+    left: `${Math.max(margin, Math.min(coords.left, window.innerWidth - 220))}px`,
+    top: `${coords.bottom + 4}px`,
+  });
 
   const rect = dom.getBoundingClientRect();
   if (rect.bottom > window.innerHeight - margin) {
-    dom.style.top = `${Math.max(margin, coords.top - rect.height - 4)}px`;
+    dom.setCssProps({ top: `${Math.max(margin, coords.top - rect.height - 4)}px` });
   }
   if (rect.right > window.innerWidth - margin) {
-    dom.style.left = `${Math.max(margin, window.innerWidth - rect.width - margin)}px`;
+    dom.setCssProps({ left: `${Math.max(margin, window.innerWidth - rect.width - margin)}px` });
   }
 }
 

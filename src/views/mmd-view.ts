@@ -222,15 +222,15 @@ function withOpaqueBackground(svgMarkup: string): string {
     viewBox.length === 4 && Number.isFinite(viewBox[3])
       ? viewBox[3]
       : parseFloat(root.getAttribute("height") ?? "") || 600;
-  const rect = parsed.createElementNS(
-    "http://www.w3.org/2000/svg",
-    "rect",
-  );
-  rect.setAttribute("x", "0");
-  rect.setAttribute("y", "0");
-  rect.setAttribute("width", String(width));
-  rect.setAttribute("height", String(height));
-  rect.setAttribute("fill", "#ffffff");
+  const rect = createSvg("rect", {
+    attr: {
+      x: "0",
+      y: "0",
+      width: String(width),
+      height: String(height),
+      fill: "#ffffff",
+    },
+  });
   root.insertBefore(rect, root.firstChild);
   return new XMLSerializer().serializeToString(root);
 }
@@ -868,10 +868,12 @@ export class MmdView extends TextFileView {
       this.diagramHeight = 0;
       return false;
     }
-    svg.style.maxWidth = "none";
-    svg.style.maxHeight = "none";
-    svg.style.width = `${width}px`;
-    svg.style.height = `${height}px`;
+    svg.setCssProps({
+      "max-width": "none",
+      "max-height": "none",
+      width: `${width}px`,
+      height: `${height}px`,
+    });
     this.diagramWidth = width;
     this.diagramHeight = height;
     return true;
@@ -908,8 +910,10 @@ export class MmdView extends TextFileView {
     this.clampPan();
     // CSS `zoom` is a layout-level scale, so text and vector content stay
     // crisp at any zoom level (unlike a rasterised transform layer).
-    canvas.style.zoom = String(this.zoom);
-    canvas.style.transform = `translate(${this.panX}px, ${this.panY}px)`;
+    canvas.setCssProps({
+      zoom: String(this.zoom),
+      transform: `translate(${this.panX}px, ${this.panY}px)`,
+    });
     if (this.zoomLabelEl) {
       this.zoomLabelEl.setText(`${Math.round(this.zoom * 100)}%`);
     }
@@ -1047,12 +1051,12 @@ export class MmdView extends TextFileView {
     clone.setAttribute("xmlns", "http://www.w3.org/2000/svg");
     clone.setAttribute("xmlns:xlink", "http://www.w3.org/1999/xlink");
     // Strip the view's interactive sizing; export at the base size.
-    clone.style.maxWidth = "none";
-    clone.style.maxHeight = "none";
-    clone.style.width = `${this.diagramWidth || svg.clientWidth || 800}px`;
-    clone.style.height = this.diagramHeight
-      ? `${this.diagramHeight}px`
-      : "auto";
+    clone.setCssProps({
+      "max-width": "none",
+      "max-height": "none",
+      width: `${this.diagramWidth || svg.clientWidth || 800}px`,
+      height: this.diagramHeight ? `${this.diagramHeight}px` : "auto",
+    });
     return new XMLSerializer().serializeToString(clone);
   }
 

@@ -97,8 +97,10 @@ export class ColorPickerModal extends Modal {
         cls: "mermaid-scribe-color-quick-swatch",
         attr: { type: "button", "aria-label": fill },
       });
-      swatch.style.backgroundColor = fill;
-      swatch.style.borderColor = QUICK_STROKES[index] ?? fill;
+      swatch.setCssStyles({
+        backgroundColor: fill,
+        borderColor: QUICK_STROKES[index] ?? fill,
+      });
       swatch.addEventListener("click", () => this.setValue(fill));
     });
 
@@ -113,7 +115,7 @@ export class ColorPickerModal extends Modal {
         cls: "mermaid-scribe-color-cell",
         attr: { type: "button", "aria-label": color },
       });
-      swatch.style.backgroundColor = color;
+      swatch.setCssProps({ "background-color": color });
       swatch.addEventListener("click", () => this.setValue(color));
     }
 
@@ -164,7 +166,7 @@ export class ColorPickerModal extends Modal {
       this.rgbaEl.value = this.rgbaText();
     }
     const rgba = this.rgbaText();
-    this.previewEl.style.backgroundColor = rgba;
+    this.previewEl.setCssProps({ "background-color": rgba });
     this.colorInput.value = this.value;
     if (this.alphaEl) {
       this.alphaEl.value = String(this.alpha ?? 1);
