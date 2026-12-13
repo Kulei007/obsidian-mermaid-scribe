@@ -67,7 +67,7 @@ export function openFrontmatterMenu(
   if (items.length === 0) return false;
   closeFrontmatterMenu();
 
-  const dom = document.body.createDiv({ cls: "mermaid-scribe-fm-menu" });
+  const dom = activeDocument.body.createDiv({ cls: "mermaid-scribe-fm-menu" });
 
   let activeIndex = 0;
 
@@ -163,14 +163,14 @@ export function openFrontmatterMenu(
   const onScroll = () => closeFrontmatterMenu();
   const onResize = () => closeFrontmatterMenu();
 
-  document.addEventListener("mousedown", onMouseDown, true);
+  activeDocument.addEventListener("mousedown", onMouseDown, true);
   window.addEventListener("keydown", onKeyDown, true);
   view.scrollDOM.addEventListener("scroll", onScroll, true);
   window.addEventListener("resize", onResize);
 
   activeMenu = {
     destroy() {
-      document.removeEventListener("mousedown", onMouseDown, true);
+      activeDocument.removeEventListener("mousedown", onMouseDown, true);
       window.removeEventListener("keydown", onKeyDown, true);
       view.scrollDOM.removeEventListener("scroll", onScroll, true);
       window.removeEventListener("resize", onResize);

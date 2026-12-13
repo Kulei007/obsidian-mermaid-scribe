@@ -51,7 +51,7 @@ function placeMenu(dom: HTMLElement, view: EditorView, pos: number): void {
 
 /**
  * Floating color swatch menu shared by Markdown notes and the `.mmd` view.
- * Rendered on `document.body` (not as a CodeMirror tooltip) so clicks are not
+ * Rendered on `activeDocument.body` (not as a CodeMirror tooltip) so clicks are not
  * swallowed or dismissed by the editor's tooltip handling.
  */
 export function openColorMenu(options: OpenColorMenuOptions): void {
@@ -59,7 +59,7 @@ export function openColorMenu(options: OpenColorMenuOptions): void {
 
   const { app, view, pos, format, mode } = options;
 
-  const dom = document.body.createDiv({ cls: "mermaid-scribe-color-menu" });
+  const dom = activeDocument.body.createDiv({ cls: "mermaid-scribe-color-menu" });
 
   const insertText = (insert: string, cursorExtra = 0) => {
     closeColorMenu();
@@ -96,9 +96,9 @@ export function openColorMenu(options: OpenColorMenuOptions): void {
       cls: "mermaid-scribe-color-menu-swatch",
       attr: { type: "button", "aria-label": fill },
     });
-    swatch.setCssStyles({
-      backgroundColor: fill,
-      borderColor: QUICK_STROKES[index] ?? fill,
+    swatch.setCssProps({
+      "--ms-fill": fill,
+      "--ms-stroke": QUICK_STROKES[index] ?? fill,
     });
     swatch.addEventListener("mousedown", (event) => event.preventDefault());
     swatch.addEventListener("click", () => pick(fill));
@@ -145,14 +145,14 @@ export function openColorMenu(options: OpenColorMenuOptions): void {
   const onScroll = () => closeColorMenu();
   const onResize = () => closeColorMenu();
 
-  document.addEventListener("mousedown", onMouseDown, true);
+  activeDocument.addEventListener("mousedown", onMouseDown, true);
   window.addEventListener("keydown", onKeyDown, true);
   view.scrollDOM.addEventListener("scroll", onScroll, true);
   window.addEventListener("resize", onResize);
 
   activeMenu = {
     destroy() {
-      document.removeEventListener("mousedown", onMouseDown, true);
+      activeDocument.removeEventListener("mousedown", onMouseDown, true);
       window.removeEventListener("keydown", onKeyDown, true);
       view.scrollDOM.removeEventListener("scroll", onScroll, true);
       window.removeEventListener("resize", onResize);

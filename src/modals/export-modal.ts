@@ -162,15 +162,9 @@ export class ExportModal extends Modal {
     const root = parsed.documentElement;
     if (!root || root.nodeName.toLowerCase() === "parsererror") return;
 
-    // Width/height 100% + the default preserveAspectRatio="xMidYMid meet"
-    // scales the drawing down to fit the card while keeping its ratio.
-    const svg = root as unknown as SVGElement;
-    svg.setCssProps({
-      width: "100%",
-      height: "100%",
-      "max-width": "none",
-      "max-height": "none",
-    });
+    // The card CSS sets width/height 100% (plus no max caps); the default
+    // preserveAspectRatio="xMidYMid meet" then fits the drawing without
+    // distortion.
     host.appendChild(root);
   }
 
