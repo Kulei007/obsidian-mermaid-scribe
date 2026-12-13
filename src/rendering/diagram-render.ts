@@ -29,36 +29,21 @@ async function renderWithMarkdown(
 }
 
 /**
- * Renders mermaid code honoring the "Diagram theme source" setting.
- * - obsidian: MarkdownRenderer (theme follows the app, like regular notes).
- * - frontmatter: temporarily merges the diagram's frontmatter `config` into
- *   mermaid's configuration so its theme takes effect. The previous config is
- *   restored right after rendering; concurrent renders elsewhere may briefly
- *   pick up the temporary theme (hence "experimental").
+ * Renders the diagram straight through Obsidian's own mermaid instance.
+ * This bypasses Obsidian's interactive-diagram wrapper (the native pan/zoom
+ * controls), which would otherwise duplicate the view's own zoom UI and
+ * double-apply zoom transforms.
+ *
+ * Returns false when the global mermaid instance is unavailable; throws on
+ * actual render errors so the caller can surface them.
  */
-export async function renderMermaidInto(
-  plugin: MermaidScribePlugin,
+async function renderRawMermaid(
   container: HTMLElement,
   code: string,
-  sourcePath: string,
-  component: Component,
-): Promise<void> {
-  if (plugin.settings.diagramThemeSource !== "frontmatter") {
-    await renderWithMarkdown(plugin, container, code, sourcePath, component);
-    return;
-  }
-
-  const { hasBlock, config } = extractFrontmatterConfig(code);
-  if (!hasBlock || !config) {
-    await renderWithMarkdown(plugin, container, code, sourcePath, component);
-    return;
-  }
-
+  config?: Record<string, unknown>,
+): Promise<boolean> {
   const mermaid = (window as unknown as { mermaid?: MermaidGlobalLike }).mermaid;
-  if (typeof mermaid?.render !== "function") {
-    await renderWithMarkdown(plugin, container, code, sourcePath, component);
-    return;
-  }
+  if (typeof mermaid?.render !== "function") return false;
 
   const previous = mermaid.mermaidAPI?.getConfig?.();
   const id = `mermaid-scribe-render-${Date.now().toString(36)}-${Math.random()
@@ -66,7 +51,7 @@ export async function renderMermaidInto(
     .slice(2, 8)}`;
 
   try {
-    if (previous && typeof mermaid.initialize === "function") {
+    if (config && previous && typeof mermaid.initialize === "function") {
       mermaid.initialize({ ...previous, ...config, startOnLoad: false });
     }
 
@@ -91,15 +76,42 @@ export async function renderMermaidInto(
     ) {
       result.bindFunctions(container);
     }
-  } catch (error) {
-    container.empty();
-    container.createDiv({
-      cls: "mermaid-scribe-error",
-      text: `Mermaid render error: ${String(error)}`,
-    });
+    return true;
   } finally {
     if (previous && typeof mermaid.initialize === "function") {
       mermaid.initialize(previous);
     }
   }
+}
+
+/**
+ * Renders mermaid code honoring the "Diagram theme source" setting.
+ * - obsidian: the app's own mermaid instance (theme follows the app).
+ * - frontmatter: temporarily merges the diagram's frontmatter `config` into
+ *   mermaid's configuration so its theme takes effect. The previous config is
+ *   restored right after rendering; concurrent renders elsewhere may briefly
+ *   pick up the temporary theme (hence "experimental").
+ *
+ * Falls back to `MarkdownRenderer` when the global mermaid instance is
+ * unavailable.
+ */
+export async function renderMermaidInto(
+  plugin: MermaidScribePlugin,
+  container: HTMLElement,
+  code: string,
+  sourcePath: string,
+  component: Component,
+): Promise<void> {
+  let config: Record<string, unknown> | undefined;
+  if (plugin.settings.diagramThemeSource === "frontmatter") {
+    const extracted = extractFrontmatterConfig(code);
+    if (extracted.hasBlock && extracted.config) {
+      config = extracted.config;
+    }
+  }
+
+  const rendered = await renderRawMermaid(container, code, config);
+  if (rendered) return;
+
+  await renderWithMarkdown(plugin, container, code, sourcePath, component);
 }
