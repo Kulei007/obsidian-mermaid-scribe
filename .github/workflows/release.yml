@@ -25,7 +25,7 @@ jobs:
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: npm
 
       - name: Install dependencies
@@ -33,6 +33,11 @@ jobs:
 
       - name: Verify version sync
         run: node scripts/verify-version.mjs "$GITHUB_REF_NAME"
+
+      # Mirrors the community plugin scanner so review findings fail the
+      # release build instead of surfacing after publishing.
+      - name: Review (community lint)
+        run: npm run review
 
       - name: Build
         run: npm run build
