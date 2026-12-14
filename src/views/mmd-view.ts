@@ -398,6 +398,7 @@ export class MmdView extends TextFileView {
       cls: "mermaid-scribe-preview-canvas",
     });
     this.registerPanning(this.viewportEl);
+    this.registerWheelZoom(this.viewportEl);
 
     // Obsidian injects its own interactive zoom overlay next to rendered
     // diagram SVGs (globally, not via the render pipeline). It duplicates our
@@ -836,6 +837,43 @@ export class MmdView extends TextFileView {
     });
   }
 
+  /** Mouse wheel zoom anchored at the pointer position. */
+  private registerWheelZoom(viewport: HTMLElement): void {
+    viewport.addEventListener(
+      "wheel",
+      (event) => {
+        if (!this.diagramWidth || !this.diagramHeight) return;
+        event.preventDefault();
+
+        const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? 400 : 1;
+        const delta = event.deltaY * unit;
+        if (delta === 0) return;
+
+        // One wheel notch (~100px) ≈ 1.16x; clamped for fast/trackpad wheels.
+        const factor = Math.min(1.5, Math.max(0.67, Math.pow(1.0015, -delta)));
+        const rect = viewport.getBoundingClientRect();
+        this.zoomAtPoint(
+          factor,
+          event.clientX - rect.left,
+          event.clientY - rect.top,
+        );
+      },
+      { passive: false },
+    );
+  }
+
+  /** Zooms keeping the given viewport point fixed under the cursor. */
+  private zoomAtPoint(factor: number, pointX: number, pointY: number): void {
+    const viewport = this.viewportEl;
+    if (!viewport || !this.diagramWidth || !this.diagramHeight) return;
+    const next = Math.min(8, Math.max(0.1, this.zoom * factor));
+    if (next === this.zoom) return;
+    this.panX = pointX - (pointX - this.panX) * (next / this.zoom);
+    this.panY = pointY - (pointY - this.panY) * (next / this.zoom);
+    this.zoom = next;
+    this.applyViewportTransform();
+  }
+
   /**
    * Measures the rendered diagram inside the (offscreen, 800px-wide) staging
    * container and pins the SVG to that pixel size. Mermaid's own attributes
@@ -872,10 +910,8 @@ export class MmdView extends TextFileView {
     // (theme variables) must stay.
     svg.style.removeProperty("max-width");
     svg.style.removeProperty("max-height");
-    svg.setCssProps({
-      width: `${width}px`,
-      height: `${height}px`,
-    });
+    svg.style.width = `${width}px`;
+    svg.style.height = `${height}px`;
     this.diagramWidth = width;
     this.diagramHeight = height;
     return true;
@@ -912,10 +948,11 @@ export class MmdView extends TextFileView {
     this.clampPan();
     // CSS `zoom` is a layout-level scale, so text and vector content stay
     // crisp at any zoom level (unlike a rasterised transform layer).
-    canvas.setCssProps({
-      zoom: String(this.zoom),
-      transform: `translate(${this.panX}px, ${this.panY}px)`,
-    });
+    // Note: the element's own `transform` is expressed in the zoomed
+    // coordinate space, so a translate would be multiplied by the zoom —
+    // divide by it to keep pan values in viewport pixels.
+    canvas.style.zoom = String(this.zoom);
+    canvas.style.transform = `translate(${this.panX / this.zoom}px, ${this.panY / this.zoom}px)`;
     if (this.zoomLabelEl) {
       this.zoomLabelEl.setText(`${Math.round(this.zoom * 100)}%`);
     }
@@ -1055,10 +1092,10 @@ export class MmdView extends TextFileView {
     // Strip the view's size caps only; export at the base size.
     clone.style.removeProperty("max-width");
     clone.style.removeProperty("max-height");
-    clone.setCssProps({
-      width: `${this.diagramWidth || svg.clientWidth || 800}px`,
-      height: this.diagramHeight ? `${this.diagramHeight}px` : "auto",
-    });
+    clone.style.width = `${this.diagramWidth || svg.clientWidth || 800}px`;
+    clone.style.height = this.diagramHeight
+      ? `${this.diagramHeight}px`
+      : "auto";
     return new XMLSerializer().serializeToString(clone);
   }
 
