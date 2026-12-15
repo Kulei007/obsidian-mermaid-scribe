@@ -11,6 +11,7 @@ const EN = {
   "command.newFile": "New Mermaid file",
   "command.changeType": "Change Mermaid diagram type at cursor",
   "ribbon.newFile": "New Mermaid diagram",
+  "fileMenu.newMermaid": "New Mermaid diagram",
 
   "notice.takeOverEnabled": "Mermaid Scribe now handles .mmd and .mermaid files.",
   "notice.takeOverDisabled": "Mermaid Scribe released .mmd and .mermaid files.",
@@ -133,6 +134,7 @@ const ZH_CN: Record<MessageKey, string> = {
   "command.newFile": "新建 Mermaid 文件",
   "command.changeType": "更改光标处的 Mermaid 图类型",
   "ribbon.newFile": "新建 Mermaid 图",
+  "fileMenu.newMermaid": "新建 Mermaid 图",
 
   "notice.takeOverEnabled": "Mermaid Scribe 已接管 .mmd 与 .mermaid 文件。",
   "notice.takeOverDisabled": "Mermaid Scribe 已释放 .mmd 与 .mermaid 文件。",

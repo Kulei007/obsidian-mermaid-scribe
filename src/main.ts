@@ -1,4 +1,13 @@
-import { Editor, Notice, Plugin, normalizePath, TFile } from "obsidian";
+import {
+  Editor,
+  Menu,
+  Notice,
+  Plugin,
+  TAbstractFile,
+  TFile,
+  TFolder,
+  normalizePath,
+} from "obsidian";
 import { MmdView, VIEW_TYPE_MMD } from "./views/mmd-view";
 import { DiagramTypeModal } from "./modals/diagram-type-modal";
 import { ColorPickerModal } from "./modals/color-picker-modal";
@@ -136,6 +145,27 @@ export default class MermaidScribePlugin extends Plugin {
     this.addRibbonIcon("git-branch", t("ribbon.newFile"), () => {
       void this.createMermaidFile();
     });
+
+    this.registerEvent(
+      this.app.workspace.on("file-menu", (menu: Menu, file) => {
+        const folder = this.resolveMenuFolder(file);
+        if (folder === null) return;
+        menu.addItem((item) =>
+          item
+            .setTitle(t("fileMenu.newMermaid"))
+            .setIcon("git-branch")
+            .setSection("action-primary")
+            .onClick(() => void this.createMermaidFile(folder)),
+        );
+      }),
+    );
+  }
+
+  private resolveMenuFolder(file: TAbstractFile): string | null {
+    if (file instanceof TFolder) {
+      return file.isRoot() ? "" : file.path;
+    }
+    return null;
   }
 
   onunload(): void {
@@ -361,10 +391,13 @@ export default class MermaidScribePlugin extends Plugin {
     ).open();
   }
 
-  private async createMermaidFile(): Promise<void> {
-    const activeFile = this.app.workspace.getActiveFile();
-    const parentPath = activeFile?.parent?.path;
-    const folder = parentPath && parentPath !== "/" ? parentPath : "";
+  private async createMermaidFile(targetFolder?: string): Promise<void> {
+    let folder = targetFolder;
+    if (folder === undefined) {
+      const activeFile = this.app.workspace.getActiveFile();
+      const parentPath = activeFile?.parent?.path;
+      folder = parentPath && parentPath !== "/" ? parentPath : "";
+    }
     const base = "Untitled Mermaid";
 
     let path = normalizePath(folder ? `${folder}/${base}.mmd` : `${base}.mmd`);
