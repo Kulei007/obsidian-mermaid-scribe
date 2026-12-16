@@ -11,7 +11,13 @@ import { EditorView, keymap } from "@codemirror/view";
 import { findFrontmatterBlock } from "../analysis/frontmatter";
 import { extractSymbols } from "../analysis/symbols";
 import { DIAGRAM_TEMPLATES } from "../templates";
-import { symbolKindLabel, t, templateLabel } from "../i18n";
+import {
+  arrowDetail,
+  keywordDetail,
+  symbolKindLabel,
+  t,
+  templateLabel,
+} from "../i18n";
 import { isInFenceFrontmatterBlock } from "./fence-frontmatter";
 import type { App } from "obsidian";
 import { FrontmatterMenuItem, openFrontmatterMenu } from "./frontmatter-menu";
@@ -86,7 +92,7 @@ function floatingItems(
       items.push({
         label: keyword,
         insert: keyword,
-        detail: t("completion.keywordDetail"),
+        detail: keywordDetail(keyword),
         run: (targetView, targetPos) => insertNoteMenu(targetView, targetPos),
       });
       return;
@@ -95,7 +101,7 @@ function floatingItems(
       items.push({
         label: keyword,
         insert: keyword,
-        detail: t("completion.keywordDetail"),
+        detail: keywordDetail(keyword),
         run: (targetView, targetPos) =>
           insertRectColor(targetView, targetPos, app),
       });
@@ -105,7 +111,7 @@ function floatingItems(
       items.push({
         label: keyword,
         insert: keyword,
-        detail: t("completion.keywordDetail"),
+        detail: keywordDetail(keyword),
         run: (targetView, targetPos) => {
           const text = "style ";
           targetView.dispatch({
@@ -121,7 +127,7 @@ function floatingItems(
     items.push({
       label: keyword,
       insert: keyword,
-      detail: t("completion.keywordDetail"),
+      detail: keywordDetail(keyword),
       snippet: KEYWORD_SNIPPETS[keyword],
     });
   });
@@ -129,7 +135,7 @@ function floatingItems(
     items.push({
       label: arrow,
       insert: arrow,
-      detail: t("completion.arrowDetail"),
+      detail: arrowDetail(arrow),
     });
   });
 
@@ -169,6 +175,18 @@ export function createCodeCompletionKeys(
   inMermaid: (view: EditorView, pos: number) => boolean,
   scopedToFence: boolean,
 ): Extension {
+  // Popup opened by a completion trigger key (Tab / Enter / Space / `:`):
+  // Tab only asks for candidates; a following Tab must not silently accept
+  // the default first option unless the user typed or navigated the list.
+  let completionOpenedByTrigger = false;
+  let completionNavigated = false;
+  let tabKeyInProgress = false;
+
+  const resetTabPopupGuard = (): void => {
+    completionOpenedByTrigger = false;
+    completionNavigated = false;
+  };
+
   const eligible = (view: EditorView, allowActivePopup: boolean): boolean => {
     const selection = view.state.selection.main;
     if (!selection.empty) return false;
@@ -229,8 +247,36 @@ export function createCodeCompletionKeys(
     }
   };
 
-  return Prec.highest(
+  const keymapExtension = Prec.highest(
     keymap.of([
+      {
+        key: "ArrowDown",
+        run: (view) => {
+          if (completionStatus(view.state) === "active") completionNavigated = true;
+          return false;
+        },
+      },
+      {
+        key: "ArrowUp",
+        run: (view) => {
+          if (completionStatus(view.state) === "active") completionNavigated = true;
+          return false;
+        },
+      },
+      {
+        key: "PageDown",
+        run: (view) => {
+          if (completionStatus(view.state) === "active") completionNavigated = true;
+          return false;
+        },
+      },
+      {
+        key: "PageUp",
+        run: (view) => {
+          if (completionStatus(view.state) === "active") completionNavigated = true;
+          return false;
+        },
+      },
       {
         key: "Tab",
         run: (view) => {
@@ -245,11 +291,34 @@ export function createCodeCompletionKeys(
           ) {
             return false;
           }
+          // Popup opened by a trigger key (Tab/Enter/Space/`:`): another Tab
+          // indents instead of accepting the default first candidate.
+          // Accepting resumes after typing or explicit arrow navigation.
+          if (
+            completionStatus(view.state) === "active" &&
+            completionOpenedByTrigger &&
+            !completionNavigated
+          ) {
+            tabKeyInProgress = true;
+            indentMore(view);
+            tabKeyInProgress = false;
+            fire(view);
+            return true;
+          }
           // An open popup hands Tab its selected candidate; otherwise Tab
           // indents and re-opens completion.
-          if (acceptActiveCompletion(view)) return true;
+          if (acceptActiveCompletion(view)) {
+            resetTabPopupGuard();
+            return true;
+          }
+          tabKeyInProgress = true;
           indentMore(view);
+          tabKeyInProgress = false;
           fire(view);
+          if (!scopedToFence) {
+            completionOpenedByTrigger = true;
+            completionNavigated = false;
+          }
           return true;
         },
       },
@@ -257,9 +326,16 @@ export function createCodeCompletionKeys(
         key: "Enter",
         run: (view) => {
           if (!eligible(view, true)) return false;
-          if (acceptActiveCompletion(view)) return true;
+          if (acceptActiveCompletion(view)) {
+            resetTabPopupGuard();
+            return true;
+          }
           insertNewlineKeepingIndent(view);
           fire(view);
+          if (!scopedToFence) {
+            completionOpenedByTrigger = true;
+            completionNavigated = false;
+          }
           return true;
         },
       },
@@ -273,6 +349,10 @@ export function createCodeCompletionKeys(
             selection: { anchor: pos + 1 },
           });
           fire(view);
+          if (!scopedToFence) {
+            completionOpenedByTrigger = true;
+            completionNavigated = false;
+          }
           return true;
         },
       },
@@ -286,6 +366,10 @@ export function createCodeCompletionKeys(
             selection: { anchor: pos + 1 },
           });
           fire(view);
+          if (!scopedToFence) {
+            completionOpenedByTrigger = true;
+            completionNavigated = false;
+          }
           return true;
         },
       },
@@ -295,4 +379,17 @@ export function createCodeCompletionKeys(
       },
     ]),
   );
+
+  const guardListener = EditorView.updateListener.of((update) => {
+    if (!completionOpenedByTrigger && !completionNavigated) return;
+    if (tabKeyInProgress) return;
+    if (
+      update.docChanged ||
+      completionStatus(update.state) === null
+    ) {
+      resetTabPopupGuard();
+    }
+  });
+
+  return [keymapExtension, guardListener];
 }

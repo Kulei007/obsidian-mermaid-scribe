@@ -45,6 +45,7 @@ import {
   createFrontmatterTypingMenu,
 } from "../editor/frontmatter-tab";
 import { createCodeCompletionKeys } from "../editor/code-completion-keys";
+import { nonTextHighlight } from "../editor/nontext-highlight";
 import {
   findFrontmatterBlock,
   firstHeaderLineAfterFrontmatter,
@@ -59,6 +60,8 @@ import { t, templateLabel } from "../i18n";
 import type MermaidScribePlugin from "../main";
 
 export const VIEW_TYPE_MMD = "mermaid-scribe-mmd-view";
+
+type ViewMode = "code" | "split" | "preview";
 
 type MermaidLanguageId =
   | "mermaid"
@@ -308,6 +311,15 @@ export class MmdView extends TextFileView {
   private diagramHeight = 0;
   private diagramSvgEl: SVGSVGElement | null = null;
   private selectEl: HTMLSelectElement | null = null;
+  private splitEl: HTMLElement | null = null;
+  private segEl: HTMLElement | null = null;
+  private modeButtons: Array<{ mode: ViewMode; el: HTMLButtonElement }> = [];
+  private viewMode: ViewMode = "split";
+  private modeSwitching = false;
+  private modeSwitchTimer: number | null = null;
+  private wrapButtonEl: HTMLButtonElement | null = null;
+  private wrapLines = false;
+  private readonly wrapCompartment = new Compartment();
   private readonly languageCompartment = new Compartment();
   private languageId: MermaidLanguageId = "mermaid";
   private syncing = false;
@@ -348,9 +360,24 @@ export class MmdView extends TextFileView {
       });
     }
     this.selectEl.addEventListener("change", () => this.onTypeChange());
+    this.createViewModeSwitch(toolbar);
 
-    const split = this.contentEl.createDiv({ cls: "mermaid-scribe-split" });
+    const split = this.contentEl.createDiv({
+      cls: "mermaid-scribe-split",
+      attr: { "data-mode": this.viewMode },
+    });
+    this.splitEl = split;
     const editorEl = split.createDiv({ cls: "mermaid-scribe-editor" });
+
+    const wrapButton = editorEl.createEl("button", {
+      cls: "mermaid-scribe-editor-wrap",
+      attr: { type: "button" },
+    });
+    this.wrapButtonEl = wrapButton;
+    setIcon(wrapButton, "wrap-text");
+    wrapButton.addEventListener("click", () => this.toggleWrap());
+    this.updateWrapButton();
+
     this.previewEl = split.createDiv({ cls: "mermaid-scribe-preview" });
 
     // Download sits in the preview's top-left corner as an icon button.
@@ -424,6 +451,9 @@ export class MmdView extends TextFileView {
           if (child !== node) child.remove();
         }
       }
+      // Pele (Obsidian's bundled Mermaid) appends its own zoom pill to the
+      // diagram wrapper; drop any stragglers defensively.
+      canvas.querySelectorAll(".pele-zoom").forEach((el) => el.remove());
     };
     const overlayObserver = new MutationObserver(stripInjectedOverlays);
     overlayObserver.observe(this.previewCanvasEl, {
@@ -436,6 +466,7 @@ export class MmdView extends TextFileView {
     // and keep the diagram inside the bounds when the pane is resized.
     const resizeObserver = new ResizeObserver(() => {
       if (!this.previewCanvasEl) return;
+      if (this.modeSwitching) return;
       if (!this.viewInitialized) {
         this.fitToWindow();
       } else {
@@ -458,9 +489,12 @@ export class MmdView extends TextFileView {
           drawSelection(),
           history(),
           keymap.of([...defaultKeymap, ...historyKeymap, indentWithTab]),
-          EditorView.lineWrapping,
+          this.wrapCompartment.of(
+            this.wrapLines ? EditorView.lineWrapping : [],
+          ),
           this.languageCompartment.of(languageSupportFor(this.languageId)),
           syntaxHighlighting(mermaidHighlightStyle),
+          nonTextHighlight(),
           foldByIndent(),
           frontmatterHighlighting(),
           createFrontmatterInputSupport(() => true, false),
@@ -550,11 +584,20 @@ export class MmdView extends TextFileView {
     }
     this.editorView?.destroy();
     this.editorView = null;
+    if (this.modeSwitchTimer !== null) {
+      window.clearTimeout(this.modeSwitchTimer);
+      this.modeSwitchTimer = null;
+    }
+    this.modeSwitching = false;
     this.previewEl = null;
     this.viewportEl = null;
     this.previewCanvasEl = null;
     this.zoomLabelEl = null;
     this.selectEl = null;
+    this.splitEl = null;
+    this.segEl = null;
+    this.modeButtons = [];
+    this.wrapButtonEl = null;
   }
 
   getViewData(): string {
@@ -718,14 +761,14 @@ export class MmdView extends TextFileView {
       return;
     }
 
+    // Measure inside the 800px-wide staging environment, then swap in.
+    const measured = this.pinDiagramSize(staging);
     staging.classList.remove("mermaid-scribe-preview-staging");
     const canvas = this.previewCanvasEl;
     if (!canvas) {
       staging.remove();
       return;
     }
-    // Measure inside the 800px-wide staging environment, then swap in.
-    const measured = this.pinDiagramSize(staging);
     canvas.empty();
     canvas.appendChild(staging);
     if (measured && !this.viewInitialized) {
@@ -809,6 +852,95 @@ export class MmdView extends TextFileView {
     // A different diagram type: start from the fitted view again.
     this.viewInitialized = false;
     this.schedulePreview();
+  }
+
+  /** Segmented 代码 / 分屏 / 预览 switch in the toolbar. */
+  private createViewModeSwitch(toolbar: HTMLElement): void {
+    const seg = toolbar.createDiv({
+      cls: "mermaid-scribe-seg",
+      attr: {
+        role: "group",
+        "aria-label": t("toolbar.viewMode"),
+        "data-mode": this.viewMode,
+      },
+    });
+    this.segEl = seg;
+    seg.createDiv({ cls: "mermaid-scribe-seg-thumb" });
+    const defs: Array<{ mode: ViewMode; icon: string; label: string }> = [
+      { mode: "code", icon: "code", label: t("toolbar.modeCode") },
+      { mode: "split", icon: "columns-2", label: t("toolbar.modeSplit") },
+      { mode: "preview", icon: "eye", label: t("toolbar.modePreview") },
+    ];
+    this.modeButtons = defs.map((def) => {
+      const button = seg.createEl("button", {
+        cls: "mermaid-scribe-seg-btn",
+        attr: {
+          type: "button",
+          "aria-pressed": String(def.mode === this.viewMode),
+        },
+      });
+      setIcon(button, def.icon);
+      button.createSpan({ text: def.label });
+      button.addEventListener("click", () => this.setViewMode(def.mode));
+      return { mode: def.mode, el: button };
+    });
+    this.updateModeButtons();
+  }
+
+  private updateModeButtons(): void {
+    for (const { mode, el } of this.modeButtons) {
+      const active = mode === this.viewMode;
+      el.toggleClass("is-active", active);
+      el.setAttribute("aria-pressed", String(active));
+    }
+  }
+
+  private setViewMode(mode: ViewMode): void {
+    if (this.viewMode === mode) return;
+    this.viewMode = mode;
+    if (this.splitEl) this.splitEl.dataset.mode = mode;
+    if (this.segEl) this.segEl.dataset.mode = mode;
+    this.updateModeButtons();
+
+    // The panes animate their flex-basis; ignore intermediate sizes and
+    // re-fit/re-clamp once the layout settles.
+    this.modeSwitching = true;
+    if (this.modeSwitchTimer !== null) {
+      window.clearTimeout(this.modeSwitchTimer);
+    }
+    this.modeSwitchTimer = window.setTimeout(() => {
+      this.modeSwitchTimer = null;
+      this.modeSwitching = false;
+      if (!this.viewportEl) return;
+      if (!this.viewInitialized) {
+        this.fitToWindow();
+      } else {
+        this.applyViewportTransform();
+      }
+      this.editorView?.requestMeasure();
+    }, 480);
+  }
+
+  private toggleWrap(): void {
+    this.wrapLines = !this.wrapLines;
+    this.editorView?.dispatch({
+      effects: this.wrapCompartment.reconfigure(
+        this.wrapLines ? EditorView.lineWrapping : [],
+      ),
+    });
+    this.updateWrapButton();
+  }
+
+  private updateWrapButton(): void {
+    const button = this.wrapButtonEl;
+    if (!button) return;
+    const label = this.wrapLines
+      ? t("editor.noWrapLines")
+      : t("editor.wrapLines");
+    button.setAttribute("aria-label", label);
+    button.setAttribute("title", label);
+    button.setAttribute("aria-pressed", String(this.wrapLines));
+    button.toggleClass("is-active", this.wrapLines);
   }
 
   /** Drag-to-pan on the preview viewport. */

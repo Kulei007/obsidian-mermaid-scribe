@@ -11,6 +11,7 @@ import {
   stripQuotePrefix,
 } from "./mermaid-fence";
 import { mermaidFenceLinter } from "./mermaid-diagnostics";
+import { specialTextMatches } from "./nontext-highlight";
 import { findFrontmatterBlock } from "../analysis/frontmatter";
 import type { MermaidScribeSettings } from "../settings";
 
@@ -57,11 +58,11 @@ function buildDecorations(view: EditorView): DecorationSet {
         const base = rawLine.from + prefix.length;
 
         const localLine = lineNo - contentFirstLine;
-        if (
-          frontmatter &&
+        const inFrontmatterLine =
+          !!frontmatter &&
           localLine >= frontmatter.start &&
-          localLine <= frontmatterEnd
-        ) {
+          localLine <= frontmatterEnd;
+        if (inFrontmatterLine) {
           if (
             localLine === frontmatter.start ||
             localLine === frontmatter.end
@@ -99,6 +100,19 @@ function buildDecorations(view: EditorView): DecorationSet {
 
           if (className) {
             ranges.push({ from, to, deco: Decoration.mark({ class: className }) });
+          }
+        }
+
+        // Non-text tokens inside label text (`\n`, `<b>…</b>`, `<br/>` …).
+        if (!inFrontmatterLine && !rest.trimStart().startsWith("%%")) {
+          const commentAt = rest.indexOf("%%");
+          for (const special of specialTextMatches(rest)) {
+            if (commentAt >= 0 && special.index >= commentAt) continue;
+            ranges.push({
+              from: base + special.index,
+              to: base + special.index + special.length,
+              deco: Decoration.mark({ class: "mm-nontext" }),
+            });
           }
         }
       }

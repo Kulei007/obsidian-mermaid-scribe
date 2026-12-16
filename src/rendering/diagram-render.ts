@@ -1,4 +1,4 @@
-import { Component, MarkdownRenderer } from "obsidian";
+import { Component, MarkdownRenderer, loadMermaid } from "obsidian";
 import { extractFrontmatterConfig } from "../analysis/frontmatter";
 import type MermaidScribePlugin from "../main";
 
@@ -42,7 +42,17 @@ async function renderRawMermaid(
   code: string,
   config?: Record<string, unknown>,
 ): Promise<boolean> {
-  const mermaid = (window as unknown as { mermaid?: MermaidGlobalLike }).mermaid;
+  const globalScope = window as unknown as { mermaid?: MermaidGlobalLike };
+  if (typeof globalScope.mermaid?.render !== "function") {
+    // Make sure Obsidian's bundled Mermaid is loaded so we never fall back to
+    // MarkdownRenderer (whose pele.mount injects native zoom controls).
+    try {
+      await loadMermaid();
+    } catch {
+      // Fall through to the availability check below.
+    }
+  }
+  const mermaid = globalScope.mermaid;
   if (typeof mermaid?.render !== "function") return false;
 
   const previous = mermaid.mermaidAPI?.getConfig?.();

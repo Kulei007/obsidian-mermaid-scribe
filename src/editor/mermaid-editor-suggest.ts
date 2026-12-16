@@ -33,7 +33,7 @@ import {
   findFrontmatterBlock,
   FRONTMATTER_SNIPPET,
 } from "../analysis/frontmatter";
-import { symbolKindLabel, t, templateLabel } from "../i18n";
+import { keywordDetail, symbolKindLabel, t, templateLabel } from "../i18n";
 import type MermaidScribePlugin from "../main";
 
 export interface MermaidSuggestion {
@@ -195,7 +195,7 @@ export class MermaidEditorSuggest extends EditorSuggest<MermaidSuggestion> {
     KEYWORDS.forEach((keyword, index) => {
       candidates.push({
         label: keyword,
-        detail: t("completion.keywordDetail"),
+        detail: keywordDetail(keyword),
         snippet: KEYWORD_SNIPPETS[keyword],
         matchText: keyword.toLowerCase(),
         priority: 50,

@@ -1,8 +1,8 @@
 .mermaid-scribe-view {
   display: flex;
   flex-direction: column;
-  height: 100%;
   padding: 0;
+  overflow: hidden;
 }
 
 .mermaid-scribe-toolbar {
@@ -17,6 +17,82 @@
   max-width: 260px;
 }
 
+/* Segmented 代码 / 分屏 / 预览 switch. */
+.mermaid-scribe-seg {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  padding: 3px;
+  margin-left: auto;
+  flex: none;
+  border-radius: 999px;
+  background: var(--background-modifier-hover);
+  border: 1px solid var(--background-modifier-border);
+}
+
+.mermaid-scribe-seg-thumb {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  left: 3px;
+  width: calc((100% - 6px) / 3);
+  border-radius: 999px;
+  background: var(--text-normal);
+  transition: transform 0.3s cubic-bezier(0.65, 0, 0.35, 1);
+  pointer-events: none;
+}
+
+.mermaid-scribe-seg[data-mode="split"] .mermaid-scribe-seg-thumb {
+  transform: translateX(100%);
+}
+
+.mermaid-scribe-seg[data-mode="preview"] .mermaid-scribe-seg-thumb {
+  transform: translateX(200%);
+}
+
+/* Higher specificity than Obsidian's `button:not(.clickable-icon)` base
+   rule, which otherwise paints every segment with a button background and
+   hides the sliding thumb (leaving the active label unreadable). */
+.mermaid-scribe-toolbar .mermaid-scribe-seg-btn {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 10px;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  background-color: transparent;
+  box-shadow: none;
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+  font-weight: 500;
+  white-space: nowrap;
+  transition: color 0.2s ease;
+}
+
+.mermaid-scribe-toolbar .mermaid-scribe-seg-btn:hover {
+  background: transparent;
+  background-color: transparent;
+  box-shadow: none;
+  color: var(--text-normal);
+}
+
+.mermaid-scribe-toolbar .mermaid-scribe-seg-btn.is-active,
+.mermaid-scribe-toolbar .mermaid-scribe-seg-btn.is-active:hover {
+  background: transparent;
+  background-color: transparent;
+  color: var(--background-primary);
+}
+
+.mermaid-scribe-toolbar .mermaid-scribe-seg-btn svg {
+  width: 13px;
+  height: 13px;
+}
+
 .mermaid-scribe-split {
   display: flex;
   flex: 1;
@@ -24,23 +100,87 @@
 }
 
 .mermaid-scribe-editor {
-  flex: 1 1 50%;
+  position: relative;
+  flex: 0 0 50%;
   min-width: 0;
   overflow: hidden;
   border-right: 1px solid var(--background-modifier-border);
+  transition:
+    flex-basis 0.45s cubic-bezier(0.65, 0, 0.35, 1),
+    opacity 0.3s ease,
+    border-color 0.3s ease;
 }
 
 .mermaid-scribe-editor .cm-editor {
   height: 100%;
 }
 
+.mermaid-scribe-editor-wrap {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 5;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 6px;
+  background: var(--background-primary);
+  box-shadow: none;
+  color: var(--text-muted);
+  opacity: 0.9;
+}
+
+.mermaid-scribe-editor-wrap:hover {
+  color: var(--text-normal);
+  background: var(--background-modifier-hover);
+}
+
+.mermaid-scribe-editor-wrap.is-active {
+  color: var(--text-accent);
+  border-color: var(--interactive-accent);
+}
+
+.mermaid-scribe-editor-wrap svg {
+  width: 14px;
+  height: 14px;
+}
+
 .mermaid-scribe-preview {
   position: relative;
-  flex: 1 1 50%;
+  flex: 0 0 50%;
   min-width: 0;
   overflow: hidden;
   display: flex;
   flex-direction: column;
+  transition:
+    flex-basis 0.45s cubic-bezier(0.65, 0, 0.35, 1),
+    opacity 0.3s ease;
+}
+
+.mermaid-scribe-split[data-mode="code"] .mermaid-scribe-editor {
+  flex-basis: 100%;
+  border-right-color: transparent;
+}
+
+.mermaid-scribe-split[data-mode="code"] .mermaid-scribe-preview {
+  flex-basis: 0%;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.mermaid-scribe-split[data-mode="preview"] .mermaid-scribe-editor {
+  flex-basis: 0%;
+  opacity: 0;
+  pointer-events: none;
+  border-right-color: transparent;
+}
+
+.mermaid-scribe-split[data-mode="preview"] .mermaid-scribe-preview {
+  flex-basis: 100%;
 }
 
 .mermaid-scribe-preview-download {
@@ -612,6 +752,10 @@
 
 .mm-string {
   color: var(--text-success);
+}
+
+.mm-nontext {
+  color: var(--color-purple, var(--text-accent));
 }
 
 .mm-comment {

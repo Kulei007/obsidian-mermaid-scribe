@@ -87,17 +87,19 @@ export function withLineAffinity(template: string, lineText: string): string {
     .join("\n");
 }
 
-/** snippetCompletion, but continuation lines follow the current indentation. */
+/**
+ * snippetCompletion for the `.mmd` native popup. CM6's `snippet()` already
+ * prefixes continuation lines with the base indentation of the insertion
+ * line, so the template must stay flat here (pre-indenting would double the
+ * indent of `else` / `end` relative to `alt` / `opt`).
+ */
 export function snippetCompletionWithIndent(
   template: string,
   completion: Completion,
 ): Completion {
   return {
     ...completion,
-    apply: (view, comp, from, to) => {
-      const lineText = view.state.doc.lineAt(from).text;
-      snippet(withLineAffinity(template, lineText))(view, comp, from, to);
-    },
+    apply: snippet(template),
   };
 }
 

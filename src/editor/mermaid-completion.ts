@@ -5,7 +5,13 @@ import {
 } from "@codemirror/autocomplete";
 import type { EditorView } from "@codemirror/view";
 import { DIAGRAM_TEMPLATES } from "../templates";
-import { symbolKindLabel, t, templateLabel } from "../i18n";
+import {
+  arrowDetail,
+  keywordDetail,
+  symbolKindLabel,
+  t,
+  templateLabel,
+} from "../i18n";
 import {
   findFrontmatterBlock,
   FRONTMATTER_SNIPPET,
@@ -109,7 +115,7 @@ const KEYWORD_OPTIONS: Completion[] = KEYWORDS.flatMap((label) => {
   const base: Completion = {
     label,
     type: "keyword",
-    detail: t("completion.keywordDetail"),
+    detail: keywordDetail(label),
   };
   const template = KEYWORD_SNIPPETS[label];
   return [template ? snippetCompletionWithIndent(template, base) : base];
@@ -170,7 +176,7 @@ function noteOption(): Completion {
   return {
     label: "note",
     type: "keyword",
-    detail: t("completion.keywordDetail"),
+    detail: keywordDetail("note"),
     apply: (view, _completion, from, to) => {
       view.dispatch({
         changes: { from, to, insert: "note " },
@@ -188,7 +194,7 @@ function rectOption(app?: App): Completion {
   return {
     label: "rect",
     type: "keyword",
-    detail: t("completion.keywordDetail"),
+    detail: keywordDetail("rect"),
     apply: (view, _completion, from, to) => {
       const text = "rect rgba(";
       view.dispatch({
@@ -304,7 +310,7 @@ function styleOption(app?: App): Completion {
   return {
     label: "style",
     type: "keyword",
-    detail: t("completion.keywordDetail"),
+    detail: keywordDetail("style"),
     apply: (view, _completion, from, to) => {
       const text = "style ";
       view.dispatch({
@@ -321,7 +327,7 @@ function classDefOption(): Completion {
   const base: Completion = {
     label: "classDef",
     type: "keyword",
-    detail: t("completion.keywordDetail"),
+    detail: keywordDetail("classDef"),
   };
   return snippetCompletionWithIndent(KEYWORD_SNIPPETS.classDef, base);
 }
@@ -329,7 +335,7 @@ function classDefOption(): Completion {
 const ARROW_OPTIONS: Completion[] = ARROWS.map((label) => ({
   label,
   type: "operator",
-  detail: t("completion.arrowDetail"),
+  detail: arrowDetail(label),
 }));
 
 type NamedCompletion = Completion & { name?: string };
