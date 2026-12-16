@@ -243,7 +243,7 @@ export function createCodeCompletionKeys(
     const pos = view.state.selection.main.from;
     const items = floatingItems(view, pos, app);
     if (items.length > 0) {
-      openFrontmatterMenu(view, pos, items);
+      openFrontmatterMenu(view, pos, items, { filterable: true });
     }
   };
 

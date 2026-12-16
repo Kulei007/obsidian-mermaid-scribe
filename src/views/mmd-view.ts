@@ -6,7 +6,12 @@ import {
   setIcon,
 } from "obsidian";
 import { Compartment, EditorState, Extension } from "@codemirror/state";
-import { HighlightStyle, syntaxHighlighting } from "@codemirror/language";
+import {
+  foldGutter,
+  foldKeymap,
+  HighlightStyle,
+  syntaxHighlighting,
+} from "@codemirror/language";
 import { tags } from "@lezer/highlight";
 import {
   drawSelection,
@@ -39,11 +44,14 @@ import {
 import { DIAGRAM_TEMPLATES, findTemplateByHeader } from "../templates";
 import { createMermaidCompletionSource } from "../editor/mermaid-completion";
 import { createColorKeymap } from "../editor/color-keymap";
+import { mmdColorSwatches } from "../editor/color-swatches";
 import { frontmatterHighlighting } from "../editor/frontmatter-highlight";
 import {
   createFrontmatterInputSupport,
+  createFrontmatterIndentNormalizer,
   createFrontmatterTypingMenu,
 } from "../editor/frontmatter-tab";
+import { floatingMenuTypingFilter } from "../editor/frontmatter-menu";
 import { createCodeCompletionKeys } from "../editor/code-completion-keys";
 import { nonTextHighlight } from "../editor/nontext-highlight";
 import {
@@ -484,21 +492,37 @@ export class MmdView extends TextFileView {
         doc: initialDoc,
         extensions: [
           lineNumbers(),
+          foldGutter({
+            markerDOM: (open) => {
+              const marker = createSpan({ cls: "mermaid-scribe-fold-marker" });
+              marker.toggleClass("is-collapsed", !open);
+              setIcon(marker, open ? "chevron-down" : "chevron-right");
+              return marker;
+            },
+          }),
           highlightActiveLineGutter(),
           highlightActiveLine(),
           drawSelection(),
           history(),
-          keymap.of([...defaultKeymap, ...historyKeymap, indentWithTab]),
+          keymap.of([
+            ...defaultKeymap,
+            ...historyKeymap,
+            ...foldKeymap,
+            indentWithTab,
+          ]),
           this.wrapCompartment.of(
             this.wrapLines ? EditorView.lineWrapping : [],
           ),
           this.languageCompartment.of(languageSupportFor(this.languageId)),
           syntaxHighlighting(mermaidHighlightStyle),
           nonTextHighlight(),
+          mmdColorSwatches(this.plugin.app),
           foldByIndent(),
           frontmatterHighlighting(),
           createFrontmatterInputSupport(() => true, false),
+          createFrontmatterIndentNormalizer(() => true, false),
           createFrontmatterTypingMenu(() => true, false),
+          floatingMenuTypingFilter(),
           createCodeCompletionKeys(this.plugin.app, () => true, false),
           autocompletion({
             override: [
@@ -516,7 +540,7 @@ export class MmdView extends TextFileView {
               },
             ],
           }),
-          createColorKeymap(this.plugin, () => true),
+          createColorKeymap(this.plugin, () => true, false),
           this.symbolHoverTooltip(),
           mermaidDocumentLinter(() => this.plugin.settings.diagramThemeSource),
           EditorView.updateListener.of((update) => this.onEditorUpdate(update)),

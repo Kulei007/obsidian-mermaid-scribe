@@ -101,7 +101,11 @@ const KIND_TO_COMPLETION: Record<SymbolKind, string> = {
 
 import type { App } from "obsidian";
 import { openColorMenu } from "./color-menu";
-import { FrontmatterMenuItem, openFrontmatterMenu } from "./frontmatter-menu";
+import {
+  FrontmatterMenuItem,
+  isFilterSessionActive,
+  openFrontmatterMenu,
+} from "./frontmatter-menu";
 import { KEYWORD_SNIPPETS, snippetCompletionWithIndent } from "./snippets";
 
 /**
@@ -150,6 +154,7 @@ export function insertNoteMenu(view: EditorView, pos: number): void {
   view.focus();
   openFrontmatterMenu(view, pos + text.length, notePositionItems(), {
     tabApplies: true,
+    filterable: true,
   });
 }
 
@@ -185,6 +190,7 @@ function noteOption(): Completion {
       view.focus();
       openFrontmatterMenu(view, from + 5, notePositionItems(), {
         tabApplies: true,
+        filterable: true,
       });
     },
   };
@@ -297,12 +303,15 @@ export function openStyleSymbolMenu(
         targetView,
         targetPos + text.length,
         styleAttributeItems(app),
-        { tabApplies: true },
+        { tabApplies: true, filterable: true },
       );
     },
   }));
   if (items.length > 0) {
-    openFrontmatterMenu(view, pos, items, { tabApplies: true });
+    openFrontmatterMenu(view, pos, items, {
+      tabApplies: true,
+      filterable: true,
+    });
   }
 }
 
@@ -378,6 +387,8 @@ export function completeMermaid(
   symbols: MermaidSymbol[] = [],
   app?: App,
 ): CompletionResult | null {
+  // A filterable floating menu (note/style chains) already owns the popup.
+  if (isFilterSessionActive()) return null;
   const doc = context.state.doc;
   const lineObj = doc.lineAt(context.pos);
   const lineIndex = lineObj.number - 1;

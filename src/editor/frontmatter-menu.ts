@@ -1,4 +1,7 @@
 import type { EditorView } from "@codemirror/view";
+import { ViewPlugin } from "@codemirror/view";
+import type { ViewUpdate } from "@codemirror/view";
+import type { Extension } from "@codemirror/state";
 import { applySnippetInView } from "./snippets";
 
 export interface FrontmatterMenuItem {
@@ -17,9 +20,25 @@ export interface FrontmatterMenuItem {
 export interface FrontmatterMenuOptions {
   /** Tab applies the active item instead of closing the menu. */
   tabApplies?: boolean;
+  /** Reopen with a prefix filter when the user keeps typing (code menus). */
+  filterable?: boolean;
+  /** Number of typed prefix characters before `pos` replaced on apply. */
+  replaceBefore?: number;
+  /** Original word start for the filter session (set on reopen). */
+  filterAnchor?: number;
+  /** Full candidate list for the filter session (set on reopen). */
+  filterItems?: FrontmatterMenuItem[];
+}
+
+interface FilterSession {
+  view: EditorView;
+  anchor: number;
+  items: FrontmatterMenuItem[];
+  tabApplies?: boolean;
 }
 
 let activeMenu: { destroy(): void } | null = null;
+let filterSession: FilterSession | null = null;
 let insertGuardUntil = 0;
 
 /** True shortly after a menu selection, so completion does not reopen itself. */
@@ -27,12 +46,22 @@ export function isInsertGuardActive(): boolean {
   return Date.now() < insertGuardUntil;
 }
 
-export function closeFrontmatterMenu(): void {
+/** True while a filterable floating menu session owns completion. */
+export function isFilterSessionActive(): boolean {
+  return filterSession !== null;
+}
+
+function destroyActiveMenu(): void {
   if (activeMenu) {
     const menu = activeMenu;
     activeMenu = null;
     menu.destroy();
   }
+}
+
+export function closeFrontmatterMenu(): void {
+  destroyActiveMenu();
+  filterSession = null;
 }
 
 function placeMenu(dom: HTMLElement, view: EditorView, pos: number): void {
@@ -67,6 +96,15 @@ export function openFrontmatterMenu(
   if (items.length === 0) return false;
   closeFrontmatterMenu();
 
+  if (options.filterable) {
+    filterSession = {
+      view,
+      anchor: options.filterAnchor ?? pos - (options.replaceBefore ?? 0),
+      items: options.filterItems ?? items,
+      tabApplies: options.tabApplies,
+    };
+  }
+
   const dom = activeDocument.body.createDiv({ cls: "mermaid-scribe-fm-menu" });
 
   let activeIndex = 0;
@@ -74,17 +112,31 @@ export function openFrontmatterMenu(
   const apply = (item: FrontmatterMenuItem) => {
     closeFrontmatterMenu();
     insertGuardUntil = Date.now() + 150;
+    const from = Math.max(0, pos - (options.replaceBefore ?? 0));
+
     if (item.run) {
-      item.run(view, pos);
+      if (from < pos) {
+        view.dispatch({
+          changes: { from, to: pos, insert: "" },
+          selection: { anchor: from },
+        });
+      }
+      item.run(view, from);
       return;
     }
     if (item.snippet) {
-      applySnippetInView(view, pos, item.snippet);
+      if (from < pos) {
+        view.dispatch({
+          changes: { from, to: pos, insert: "" },
+          selection: { anchor: from },
+        });
+      }
+      applySnippetInView(view, from, item.snippet);
       return;
     }
-    const anchor = pos + item.insert.length;
+    const anchor = from + item.insert.length;
     view.dispatch({
-      changes: { from: pos, insert: item.insert },
+      changes: { from, to: pos, insert: item.insert },
       selection: { anchor },
     });
     view.focus();
@@ -157,7 +209,9 @@ export function openFrontmatterMenu(
       return;
     }
     if (event.key.length === 1 || event.key === "Backspace") {
-      closeFrontmatterMenu();
+      // Keep the filter session so the typing filter can reopen the menu
+      // with the typed prefix once the character lands in the document.
+      destroyActiveMenu();
     }
   };
   const onScroll = () => closeFrontmatterMenu();
@@ -180,4 +234,100 @@ export function openFrontmatterMenu(
 
   placeMenu(dom, view, pos);
   return true;
+}
+
+function matchesTypedPrefix(
+  item: FrontmatterMenuItem,
+  lower: string,
+): boolean {
+  if (item.label.toLowerCase().startsWith(lower)) return true;
+  if (item.insert.toLowerCase().startsWith(lower)) return true;
+  return item.name !== undefined && item.name.toLowerCase().startsWith(lower);
+}
+
+function reopenFilteredMenu(view: EditorView): void {
+  const session = filterSession;
+  if (!session || session.view !== view) return;
+
+  const state = view.state;
+  const selection = state.selection.main;
+  if (!selection.empty) return;
+  const pos = selection.from;
+  const anchor = session.anchor;
+  if (pos < anchor) {
+    filterSession = null;
+    return;
+  }
+  if (
+    state.doc.lineAt(Math.min(anchor, state.doc.length)).number !==
+    state.doc.lineAt(pos).number
+  ) {
+    filterSession = null;
+    return;
+  }
+
+  const typed = state.doc.sliceString(anchor, pos);
+  if (typed !== "" && !/^[A-Za-z_][\w-]*$/.test(typed)) {
+    filterSession = null;
+    return;
+  }
+  const lower = typed.toLowerCase();
+  const items =
+    typed === ""
+      ? session.items
+      : session.items.filter((item) => matchesTypedPrefix(item, lower));
+  if (items.length === 0) return;
+
+  openFrontmatterMenu(view, pos, items, {
+    tabApplies: session.tabApplies,
+    filterable: true,
+    replaceBefore: typed.length,
+    filterAnchor: anchor,
+    filterItems: session.items,
+  });
+}
+
+/**
+ * Typing filter for code-area floating menus (keyword list, `note`/`style`
+ * chained menus). Config-block menus are handled by the frontmatter typing
+ * plugin instead, so this only acts when a filterable session is active.
+ */
+export function floatingMenuTypingFilter(): Extension {
+  return ViewPlugin.fromClass(
+    class {
+      private wasComposing = false;
+      private scheduled = false;
+
+      update(update: ViewUpdate) {
+        const composing = update.view.composing;
+        const compositionEnded = this.wasComposing && !composing;
+        this.wasComposing = composing;
+        if (composing) return;
+        if (
+          !update.docChanged &&
+          update.selectionSet &&
+          filterSession &&
+          filterSession.view === update.view
+        ) {
+          // Caret moved away from the menu context: drop the session so other
+          // completion sources (EditorSuggest / native popup) resume.
+          closeFrontmatterMenu();
+          return;
+        }
+        if (!update.docChanged && !compositionEnded) return;
+        if (!filterSession || filterSession.view !== update.view) return;
+        if (this.scheduled) return;
+
+        this.scheduled = true;
+        const view = update.view;
+        // `openFrontmatterMenu` measures coordinates through
+        // `view.coordsAtPos()`, which is illegal during an editor update.
+        queueMicrotask(() => {
+          this.scheduled = false;
+          if (!view.dom.isConnected) return;
+          reopenFilteredMenu(view);
+        });
+      }
+    },
+  );
 }

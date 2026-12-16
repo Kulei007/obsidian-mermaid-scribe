@@ -19,7 +19,11 @@ import {
   notePositionItems,
   openStyleSymbolMenu,
 } from "./mermaid-completion";
-import { isInsertGuardActive, openFrontmatterMenu } from "./frontmatter-menu";
+import {
+  isFilterSessionActive,
+  isInsertGuardActive,
+  openFrontmatterMenu,
+} from "./frontmatter-menu";
 import {
   getLastFocusedView,
   KEYWORD_SNIPPETS,
@@ -88,6 +92,9 @@ export class MermaidEditorSuggest extends EditorSuggest<MermaidSuggestion> {
     if (!file) return null;
     // Suppress the popup right after a floating-menu selection completed a word.
     if (isInsertGuardActive()) return null;
+    // A filterable floating menu owns completion while it is open/filtering;
+    // avoid a second stacked suggestion popup.
+    if (isFilterSessionActive()) return null;
 
     const before = editor.getLine(cursor.line).slice(0, cursor.ch);
     if (before.trimStart().startsWith("%%")) return null;
@@ -308,6 +315,7 @@ export class MermaidEditorSuggest extends EditorSuggest<MermaidSuggestion> {
         );
         openFrontmatterMenu(view, line.from + caret.ch, notePositionItems(), {
           tabApplies: true,
+          filterable: true,
         });
       }
       return;

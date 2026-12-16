@@ -18,6 +18,14 @@ interface OpenColorMenuOptions {
   format: ColorFormat;
   mode: "full" | "components";
   showManualHash?: boolean;
+  /** Existing color literal range: picking replaces it instead of inserting. */
+  replaceRange?: { from: number; to: number };
+  /** Prefill for the full color dialog when editing an existing literal. */
+  initialColor?: string;
+  /** Alpha of the existing literal, kept when picking a quick swatch. */
+  currentAlpha?: number;
+  /** YAML frontmatter value: quote `#rrggbb` so `#` is not parsed as comment. */
+  quote?: boolean;
 }
 
 let activeMenu: { destroy(): void } | null = null;
@@ -57,12 +65,20 @@ function placeMenu(dom: HTMLElement, view: EditorView, pos: number): void {
 export function openColorMenu(options: OpenColorMenuOptions): void {
   closeColorMenu();
 
-  const { app, view, pos, format, mode } = options;
+  const { app, view, pos, format, mode, replaceRange } = options;
 
   const dom = activeDocument.body.createDiv({ cls: "mermaid-scribe-color-menu" });
 
   const insertText = (insert: string, cursorExtra = 0) => {
     closeColorMenu();
+    if (replaceRange) {
+      view.dispatch({
+        changes: { from: replaceRange.from, to: replaceRange.to, insert },
+        selection: { anchor: replaceRange.from + insert.length + cursorExtra },
+      });
+      view.focus();
+      return;
+    }
     // Replace the current selection when there is one (e.g. a snippet
     // placeholder selected by the user before typing `#`).
     const selection = view.state.selection.main;
@@ -75,7 +91,10 @@ export function openColorMenu(options: OpenColorMenuOptions): void {
     view.focus();
   };
 
-  const pick = (hex: string, alpha?: number) => {
+  const quoteYamlValue = (value: string): string =>
+    options.quote && value.startsWith("#") ? `"${value}"` : value;
+
+  const pick = (hex: string, alpha?: number, keepAlpha = false) => {
     if (mode === "components") {
       const components = formatColorComponents(hex, format, alpha ?? 1);
       const next = view.state.sliceDoc(pos, pos + 1);
@@ -84,10 +103,35 @@ export function openColorMenu(options: OpenColorMenuOptions): void {
       return;
     }
 
+    if (replaceRange) {
+      const existingAlpha = options.currentAlpha ?? 1;
+      let effectiveFormat: ColorFormat = format;
+      let finalAlpha = alpha;
+      if (format === "rgba") {
+        effectiveFormat = "rgba";
+        finalAlpha =
+          finalAlpha !== undefined
+            ? finalAlpha
+            : keepAlpha
+              ? existingAlpha
+              : 1;
+      } else if (finalAlpha !== undefined && finalAlpha < 1) {
+        effectiveFormat = "rgba";
+      }
+      const value =
+        effectiveFormat === "hex"
+          ? formatColor(hex, "hex").toUpperCase()
+          : formatColor(hex, effectiveFormat, finalAlpha ?? 1);
+      insertText(quoteYamlValue(value));
+      return;
+    }
+
     const effective: ColorFormat =
       alpha !== undefined && alpha < 1 ? "rgba" : format;
     const value = formatColor(hex, effective, alpha ?? 1);
-    insertText(effective === "hex" ? value.toUpperCase() : value);
+    insertText(
+      quoteYamlValue(effective === "hex" ? value.toUpperCase() : value),
+    );
   };
 
   const quick = dom.createDiv({ cls: "mermaid-scribe-color-menu-quick" });
@@ -99,7 +143,7 @@ export function openColorMenu(options: OpenColorMenuOptions): void {
     swatch.style.backgroundColor = fill;
     swatch.style.borderColor = QUICK_STROKES[index] ?? fill;
     swatch.addEventListener("mousedown", (event) => event.preventDefault());
-    swatch.addEventListener("click", () => pick(fill));
+    swatch.addEventListener("click", () => pick(fill, undefined, true));
   });
 
   const actions = dom.createDiv({ cls: "mermaid-scribe-color-menu-actions" });
@@ -111,7 +155,7 @@ export function openColorMenu(options: OpenColorMenuOptions): void {
   more.addEventListener("mousedown", (event) => event.preventDefault());
   more.addEventListener("click", () => {
     closeColorMenu();
-    new ColorPickerModal(app, "", pick).open();
+    new ColorPickerModal(app, options.initialColor ?? "", pick).open();
   });
 
   if (options.showManualHash) {

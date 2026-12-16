@@ -115,6 +115,51 @@
   height: 100%;
 }
 
+.mermaid-scribe-fold-marker {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  margin-left: 1px;
+  border-radius: 3px;
+  color: var(--text-muted);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.1s ease;
+}
+
+.mermaid-scribe-fold-marker.is-collapsed,
+.mermaid-scribe-editor .cm-gutterElement:hover .mermaid-scribe-fold-marker,
+.mermaid-scribe-editor .cm-foldGutter:hover .mermaid-scribe-fold-marker {
+  opacity: 1;
+}
+
+.mermaid-scribe-fold-marker:hover {
+  color: var(--text-normal);
+  background-color: var(--background-modifier-hover);
+}
+
+.mermaid-scribe-fold-marker svg {
+  width: 12px;
+  height: 12px;
+}
+
+.mermaid-scribe-editor .cm-foldPlaceholder {
+  color: var(--text-faint);
+  background-color: transparent;
+  border: none;
+  margin-left: 8px;
+  padding: 0 4px;
+  border-radius: 4px;
+  user-select: none;
+}
+
+.mermaid-scribe-editor .cm-foldPlaceholder:hover {
+  color: var(--text-normal);
+  background-color: var(--background-modifier-hover);
+}
+
 .mermaid-scribe-editor-wrap {
   position: absolute;
   top: 8px;
@@ -676,6 +721,26 @@
 
 .mermaid-scribe-color-menu-actions button {
   flex: 1;
+}
+
+/* Inline color chip shown before hex / rgb() / rgba() literals in editors. */
+.mermaid-scribe-inline-swatch {
+  display: inline-block;
+  width: 0.85em;
+  height: 0.85em;
+  margin-right: 4px;
+  vertical-align: -0.08em;
+  box-sizing: border-box;
+  border-radius: 3px;
+  border: 1px solid var(--background-modifier-border-hover, var(--background-modifier-border));
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.08);
+  cursor: pointer;
+  user-select: none;
+}
+
+.mermaid-scribe-inline-swatch:hover {
+  outline: 2px solid var(--interactive-accent);
+  outline-offset: 1px;
 }
 
 /* Floating menu shares Obsidian's suggestion popup look: a wide bar with

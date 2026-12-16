@@ -20,10 +20,13 @@ import {
 import { mdMermaidSupport } from "./editor/md-mermaid";
 import { MermaidEditorSuggest } from "./editor/mermaid-editor-suggest";
 import { mdColorKeymap } from "./editor/color-keymap";
+import { mdColorSwatches } from "./editor/color-swatches";
 import {
   createFrontmatterInputSupport,
+  createFrontmatterIndentNormalizer,
   createFrontmatterTypingMenu,
 } from "./editor/frontmatter-tab";
+import { floatingMenuTypingFilter } from "./editor/frontmatter-menu";
 import { createCodeCompletionKeys } from "./editor/code-completion-keys";
 import { snippetViewTracker } from "./editor/snippets";
 import { isInMermaidContent } from "./editor/mermaid-fence";
@@ -94,8 +97,15 @@ export default class MermaidScribePlugin extends Plugin {
     // Markdown editor enhancements are scoped to ```mermaid fences only.
     this.registerEditorExtension(mdMermaidSupport(() => this.settings));
     this.registerEditorExtension(mdColorKeymap(this));
+    this.registerEditorExtension(mdColorSwatches(this.app));
     this.registerEditorExtension(
       createFrontmatterInputSupport(
+        (view, pos) => isInMermaidContent(view.state, pos),
+        true,
+      ),
+    );
+    this.registerEditorExtension(
+      createFrontmatterIndentNormalizer(
         (view, pos) => isInMermaidContent(view.state, pos),
         true,
       ),
@@ -106,6 +116,7 @@ export default class MermaidScribePlugin extends Plugin {
         true,
       ),
     );
+    this.registerEditorExtension(floatingMenuTypingFilter());
     this.registerEditorExtension(
       createCodeCompletionKeys(
         this.app,

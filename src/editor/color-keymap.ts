@@ -3,6 +3,7 @@ import { Extension, Prec } from "@codemirror/state";
 import { EditorView, keymap } from "@codemirror/view";
 import { isInMermaidContent } from "./mermaid-fence";
 import { openColorMenu } from "./color-menu";
+import { isInFrontmatterAt } from "./frontmatter-tab";
 import { ColorFormat, detectColorFormat } from "../colors";
 import type MermaidScribePlugin from "../main";
 
@@ -15,6 +16,7 @@ import type MermaidScribePlugin from "../main";
 export function createColorKeymap(
   plugin: MermaidScribePlugin,
   inMermaid: (view: EditorView, pos: number) => boolean,
+  scopedToFence = false,
 ): Extension {
   return Prec.highest(
     keymap.of([
@@ -42,6 +44,7 @@ export function createColorKeymap(
             format,
             mode: "full",
             showManualHash: format === "hex",
+            quote: format === "hex" && isInFrontmatterAt(view, pos, scopedToFence),
           });
           return true;
         },
@@ -83,7 +86,9 @@ export function createColorKeymap(
 
 /** Keymap scoped to mermaid fences inside Markdown editors. */
 export function mdColorKeymap(plugin: MermaidScribePlugin): Extension {
-  return createColorKeymap(plugin, (view, pos) =>
-    isInMermaidContent(view.state, pos),
+  return createColorKeymap(
+    plugin,
+    (view, pos) => isInMermaidContent(view.state, pos),
+    true,
   );
 }
