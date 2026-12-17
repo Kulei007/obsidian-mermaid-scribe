@@ -9,12 +9,20 @@ import {
 import { DIAGRAM_TEMPLATES } from "../templates";
 import { extractSymbols, MermaidSymbol } from "../analysis/symbols";
 import {
+  DiagramType,
+  diagramTypeForCompletion,
+  isArrowApplicable,
+  isKeywordApplicable,
+  isTemplateApplicable,
+} from "../analysis/diagram-type";
+import {
   canonicalQuotePrefix,
   FenceLines,
   scanMermaidFences,
   stripQuotePrefix,
 } from "./mermaid-fence";
 import {
+  ARROWS,
   KEYWORDS,
   notePositionItems,
   openStyleSymbolMenu,
@@ -37,7 +45,13 @@ import {
   findFrontmatterBlock,
   FRONTMATTER_SNIPPET,
 } from "../analysis/frontmatter";
-import { keywordDetail, symbolKindLabel, t, templateLabel } from "../i18n";
+import {
+  arrowDetail,
+  keywordDetail,
+  symbolKindLabel,
+  t,
+  templateLabel,
+} from "../i18n";
 import type MermaidScribePlugin from "../main";
 
 export interface MermaidSuggestion {
@@ -53,6 +67,7 @@ export interface MermaidSuggestion {
 }
 
 const TRIGGER_WORD_RE = /([A-Za-z_][\w-]*)$/;
+const ARROW_TRIGGER_RE = /([-.=>|<][-.=>|<ox{}]*)$/;
 const FENCE_CACHE_TTL_MS = 1000;
 
 const KIND_PRIORITY: Record<string, number> = {
@@ -123,14 +138,15 @@ export class MermaidEditorSuggest extends EditorSuggest<MermaidSuggestion> {
     if ((before.match(/\|/g) ?? []).length % 2 === 1) return null;
     if ((before.match(/"/g) ?? []).length % 2 === 1) return null;
 
-    const match = TRIGGER_WORD_RE.exec(before);
+    const word = TRIGGER_WORD_RE.exec(before);
+    const match = word ?? ARROW_TRIGGER_RE.exec(before);
     if (!match) return null;
 
-    const word = match[1];
+    const query = match[1];
     return {
-      start: { line: cursor.line, ch: cursor.ch - word.length },
+      start: { line: cursor.line, ch: cursor.ch - query.length },
       end: cursor,
-      query: word,
+      query,
     };
   }
 
@@ -159,9 +175,15 @@ export class MermaidEditorSuggest extends EditorSuggest<MermaidSuggestion> {
     const atLineStart = before.trim() === "";
 
     const candidates: MermaidSuggestion[] = [];
+    const diagramType = this.getFenceDiagramType(
+      context.editor,
+      context.file,
+      context.start.line,
+    );
 
     if (atLineStart) {
       DIAGRAM_TEMPLATES.forEach((template, index) => {
+        if (!isTemplateApplicable(template.header, diagramType)) return;
         const label = templateLabel(template);
         candidates.push({
           label: template.header,
@@ -200,12 +222,24 @@ export class MermaidEditorSuggest extends EditorSuggest<MermaidSuggestion> {
     });
 
     KEYWORDS.forEach((keyword, index) => {
+      if (!isKeywordApplicable(keyword, diagramType)) return;
       candidates.push({
         label: keyword,
         detail: keywordDetail(keyword),
         snippet: KEYWORD_SNIPPETS[keyword],
         matchText: keyword.toLowerCase(),
         priority: 50,
+        order: index,
+      });
+    });
+
+    ARROWS.forEach((arrow, index) => {
+      if (!isArrowApplicable(arrow, diagramType)) return;
+      candidates.push({
+        label: arrow,
+        detail: arrowDetail(arrow, diagramType),
+        matchText: arrow,
+        priority: 40,
         order: index,
       });
     });
@@ -452,5 +486,24 @@ export class MermaidEditorSuggest extends EditorSuggest<MermaidSuggestion> {
       lines.push(stripQuotePrefix(editor.getLine(i), fence.quoteDepth).rest);
     }
     return extractSymbols(lines.join("\n"));
+  }
+
+  private getFenceDiagramType(
+    editor: Editor,
+    file: TFile | null,
+    line: number,
+  ): DiagramType | null {
+    const fence = this.findEnclosingFence(editor, file, line);
+    if (!fence) return null;
+
+    const lines: string[] = [];
+    for (let i = fence.contentStartLine; i <= fence.contentEndLine; i++) {
+      lines.push(stripQuotePrefix(editor.getLine(i), fence.quoteDepth).rest);
+    }
+    return diagramTypeForCompletion(
+      (index) => lines[index] ?? "",
+      lines.length - 1,
+      line - fence.contentStartLine,
+    );
   }
 }

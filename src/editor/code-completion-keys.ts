@@ -10,6 +10,12 @@ import { Extension, Prec, Text } from "@codemirror/state";
 import { EditorView, keymap } from "@codemirror/view";
 import { findFrontmatterBlock } from "../analysis/frontmatter";
 import { extractSymbols } from "../analysis/symbols";
+import {
+  diagramTypeForCompletion,
+  isArrowApplicable,
+  isKeywordApplicable,
+  isTemplateApplicable,
+} from "../analysis/diagram-type";
 import { DIAGRAM_TEMPLATES } from "../templates";
 import {
   arrowDetail,
@@ -70,6 +76,11 @@ function floatingItems(
   for (let i = fence.contentStartLine; i <= fence.contentEndLine; i++) {
     lines.push(stripQuotePrefix(doc.line(i + 1).text, fence.quoteDepth).rest);
   }
+  const diagramType = diagramTypeForCompletion(
+    (index) => lines[index] ?? "",
+    lines.length - 1,
+    line.number - 1 - fence.contentStartLine,
+  );
   const keywordNames = new Set(KEYWORDS);
   const seen = new Set<string>();
   for (const symbol of extractSymbols(lines.join("\n"))) {
@@ -88,6 +99,7 @@ function floatingItems(
   }
 
   KEYWORDS.forEach((keyword) => {
+    if (!isKeywordApplicable(keyword, diagramType)) return;
     if (keyword === "note") {
       items.push({
         label: keyword,
@@ -132,10 +144,11 @@ function floatingItems(
     });
   });
   ARROWS.forEach((arrow) => {
+    if (!isArrowApplicable(arrow, diagramType)) return;
     items.push({
       label: arrow,
       insert: arrow,
-      detail: arrowDetail(arrow),
+      detail: arrowDetail(arrow, diagramType),
     });
   });
 
@@ -143,6 +156,7 @@ function floatingItems(
   if (atLineStart) {
     const quote = canonicalQuotePrefix(fence.quoteDepth);
     for (const template of DIAGRAM_TEMPLATES) {
+      if (!isTemplateApplicable(template.header, diagramType)) continue;
       const block = `${template.header}\n${template.body}`;
       const insert =
         fence.quoteDepth > 0

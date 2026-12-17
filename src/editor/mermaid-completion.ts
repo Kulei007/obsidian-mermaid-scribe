@@ -21,6 +21,13 @@ import {
   MermaidSymbol,
   SymbolKind,
 } from "../analysis/symbols";
+import {
+  DiagramType,
+  diagramTypeForCompletion,
+  isArrowApplicable,
+  isKeywordApplicable,
+  isTemplateApplicable,
+} from "../analysis/diagram-type";
 import { getCachedMermaidFences, stripQuotePrefix } from "./mermaid-fence";
 
 export const KEYWORDS = [
@@ -341,11 +348,15 @@ function classDefOption(): Completion {
   return snippetCompletionWithIndent(KEYWORD_SNIPPETS.classDef, base);
 }
 
-const ARROW_OPTIONS: Completion[] = ARROWS.map((label) => ({
-  label,
-  type: "operator",
-  detail: arrowDetail(label),
-}));
+function arrowOptions(diagramType: DiagramType | null): Completion[] {
+  return ARROWS.filter((arrow) => isArrowApplicable(arrow, diagramType)).map(
+    (label) => ({
+      label,
+      type: "operator",
+      detail: arrowDetail(label, diagramType),
+    }),
+  );
+}
 
 type NamedCompletion = Completion & { name?: string };
 
@@ -436,18 +447,29 @@ export function completeMermaid(
   const line = context.state.doc.lineAt(context.pos);
   const beforeCursor = line.text.slice(0, context.pos - line.from);
   const atLineStart = beforeCursor.trim() === "";
+  const diagramType = diagramTypeForCompletion(
+    (index) => doc.line(index + 1).text,
+    doc.lines - 1,
+    lineIndex,
+  );
 
   // Templates go last so a quick Enter/Tab accept picks a keyword rather
   // than replacing the line with a whole template.
   const options = [
-    ...KEYWORD_OPTIONS,
-    noteOption(),
-    rectOption(app),
-    styleOption(app),
-    classDefOption(),
-    ...ARROW_OPTIONS,
+    ...KEYWORD_OPTIONS.filter((option) =>
+      isKeywordApplicable(option.label, diagramType),
+    ),
+    ...(isKeywordApplicable("note", diagramType) ? [noteOption()] : []),
+    ...(isKeywordApplicable("rect", diagramType) ? [rectOption(app)] : []),
+    ...(isKeywordApplicable("style", diagramType) ? [styleOption(app)] : []),
+    ...(isKeywordApplicable("classDef", diagramType) ? [classDefOption()] : []),
+    ...arrowOptions(diagramType),
     ...symbolOptions(symbols),
-    ...(atLineStart ? TEMPLATE_OPTIONS : []),
+    ...(atLineStart
+      ? TEMPLATE_OPTIONS.filter((option) =>
+          isTemplateApplicable(option.label, diagramType),
+        )
+      : []),
   ];
 
   return {

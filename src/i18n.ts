@@ -411,11 +411,11 @@ const ARROW_DETAILS_ZH: Record<string, string> = {
   "==>": "粗实线箭头（流程图）",
   "-->>": "虚线箭头（时序图返回）",
   "->>": "实线箭头（时序图消息）",
-  "--x": "虚线叉号箭头（时序图）",
-  "--o": "虚线圆点箭头（时序图）",
+  "--x": "叉号端点连线",
+  "--o": "圆点端点连线",
   "<--": "左向实线箭头",
   "->": "实线无箭头（时序图消息）",
-  "--": "虚线无箭头连线",
+  "--": "实线无箭头连线",
   "..>": "虚线依赖箭头（类图）",
   "||--o{": "ER 一对零或多（鸦爪）",
   "||--|{": "ER 一对一个或多个",
@@ -428,14 +428,82 @@ const ARROW_DETAILS_EN: Record<string, string> = {
   "==>": "Thick solid arrow (flowchart)",
   "-->>": "Dotted arrow (sequence reply)",
   "->>": "Solid arrow (sequence message)",
-  "--x": "Dotted cross arrow (sequence)",
-  "--o": "Dotted circle arrow (sequence)",
+  "--x": "Cross-ended link",
+  "--o": "Circle-ended link",
   "<--": "Left-pointing solid arrow",
   "->": "Solid line, no arrow (sequence message)",
-  "--": "Dotted line, no arrow",
+  "--": "Solid line, no arrow",
   "..>": "Dotted dependency arrow (class)",
   "||--o{": "ER one to zero-or-many (crow's foot)",
   "||--|{": "ER one to one-or-many",
+};
+
+const ARROW_TYPE_DETAILS_ZH: Record<string, Record<string, string>> = {
+  sequence: {
+    "-->>": "虚线箭头（时序图返回）",
+    "->>": "实线箭头（时序图消息）",
+    "--x": "虚线叉号箭头（时序图）",
+    "--o": "虚线圆点箭头（时序图）",
+    "->": "实线无箭头（时序图消息）",
+  },
+  flowchart: {
+    "-->": "实线箭头（流程图）",
+    "---": "实线无箭头（流程图）",
+    "-.->": "虚线箭头（流程图）",
+    "==>": "粗实线箭头（流程图）",
+    "--x": "实线叉号连线（流程图）",
+    "--o": "实线圆点连线（流程图）",
+  },
+  state: {
+    "-->": "状态转移箭头（状态图）",
+  },
+  class: {
+    "-->": "关联箭头（类图）",
+    "--": "实线关联（类图）",
+    "..>": "虚线依赖箭头（类图）",
+  },
+  block: {
+    "-->": "实线箭头（块图）",
+    "---": "实线无箭头（块图）",
+  },
+  architecture: {
+    "-->": "实线箭头（架构图）",
+    "---": "实线无箭头（架构图）",
+  },
+};
+
+const ARROW_TYPE_DETAILS_EN: Record<string, Record<string, string>> = {
+  sequence: {
+    "-->>": "Dotted arrow (sequence reply)",
+    "->>": "Solid arrow (sequence message)",
+    "--x": "Dotted cross arrow (sequence)",
+    "--o": "Dotted circle arrow (sequence)",
+    "->": "Solid line, no arrow (sequence message)",
+  },
+  flowchart: {
+    "-->": "Solid arrow (flowchart)",
+    "---": "Solid line, no arrow (flowchart)",
+    "-.->": "Dotted arrow (flowchart)",
+    "==>": "Thick solid arrow (flowchart)",
+    "--x": "Solid cross link (flowchart)",
+    "--o": "Solid circle link (flowchart)",
+  },
+  state: {
+    "-->": "State transition arrow (state)",
+  },
+  class: {
+    "-->": "Association arrow (class)",
+    "--": "Solid association (class)",
+    "..>": "Dotted dependency arrow (class)",
+  },
+  block: {
+    "-->": "Solid arrow (block)",
+    "---": "Solid line, no arrow (block)",
+  },
+  architecture: {
+    "-->": "Solid arrow (architecture)",
+    "---": "Solid line, no arrow (architecture)",
+  },
 };
 
 export function keywordDetail(keyword: string): string {
@@ -443,7 +511,16 @@ export function keywordDetail(keyword: string): string {
   return map[keyword] ?? keyword;
 }
 
-export function arrowDetail(arrow: string): string {
-  const map = getLocale() === "zh-cn" ? ARROW_DETAILS_ZH : ARROW_DETAILS_EN;
+export function arrowDetail(
+  arrow: string,
+  diagramType?: string | null,
+): string {
+  const zh = getLocale() === "zh-cn";
+  if (diagramType) {
+    const overrides = zh ? ARROW_TYPE_DETAILS_ZH : ARROW_TYPE_DETAILS_EN;
+    const detail = overrides[diagramType]?.[arrow];
+    if (detail) return detail;
+  }
+  const map = zh ? ARROW_DETAILS_ZH : ARROW_DETAILS_EN;
   return map[arrow] ?? arrow;
 }
