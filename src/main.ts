@@ -21,6 +21,7 @@ import { mdMermaidSupport } from "./editor/md-mermaid";
 import { MermaidEditorSuggest } from "./editor/mermaid-editor-suggest";
 import { mdColorKeymap } from "./editor/color-keymap";
 import { mdColorSwatches } from "./editor/color-swatches";
+import { mdBlockEditorUi } from "./editor/md-block-ui";
 import {
   createFrontmatterInputSupport,
   createFrontmatterIndentNormalizer,
@@ -77,6 +78,8 @@ interface EmbedRegistryLike {
 
 export default class MermaidScribePlugin extends Plugin {
   settings: MermaidScribeSettings = { ...DEFAULT_SETTINGS };
+  /** 仅代码 / 实时预览 mode for md mermaid code block editing widgets. */
+  mdBlockMode: "code" | "preview" = "code";
   private extensionsRegistered = false;
   private embedRegistry: EmbedRegistryLike | null = null;
 
@@ -96,6 +99,7 @@ export default class MermaidScribePlugin extends Plugin {
 
     // Markdown editor enhancements are scoped to ```mermaid fences only.
     this.registerEditorExtension(mdMermaidSupport(() => this.settings));
+    this.registerEditorExtension(mdBlockEditorUi(this));
     this.registerEditorExtension(mdColorKeymap(this));
     this.registerEditorExtension(mdColorSwatches(this.app));
     this.registerEditorExtension(

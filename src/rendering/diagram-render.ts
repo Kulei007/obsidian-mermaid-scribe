@@ -94,6 +94,11 @@ async function renderRawMermaid(
   }
 }
 
+export interface RenderMermaidOptions {
+  /** Overrides the plugin "Diagram theme source" setting for this render. */
+  themeSource?: "obsidian" | "frontmatter";
+}
+
 /**
  * Renders mermaid code honoring the "Diagram theme source" setting.
  * - obsidian: the app's own mermaid instance (theme follows the app).
@@ -111,9 +116,11 @@ export async function renderMermaidInto(
   code: string,
   sourcePath: string,
   component: Component,
+  options: RenderMermaidOptions = {},
 ): Promise<void> {
   let config: Record<string, unknown> | undefined;
-  if (plugin.settings.diagramThemeSource === "frontmatter") {
+  const themeSource = options.themeSource ?? plugin.settings.diagramThemeSource;
+  if (themeSource === "frontmatter") {
     const extracted = extractFrontmatterConfig(code);
     if (extracted.hasBlock && extracted.config) {
       config = extracted.config;

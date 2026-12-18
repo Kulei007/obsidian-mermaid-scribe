@@ -160,6 +160,140 @@
   background-color: var(--background-modifier-hover);
 }
 
+/* Markdown mermaid code block editing interface (仅代码 / 实时预览). */
+.mermaid-scribe-md-editor {
+  display: none;
+}
+
+.mermaid-scribe-md-block-toggle {
+  position: fixed;
+  z-index: 31;
+  display: flex;
+  align-items: center;
+  user-select: none;
+}
+
+.mermaid-scribe-md-block-toggle.is-hidden {
+  display: none;
+}
+
+.mermaid-scribe-block-seg {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  padding: 3px;
+  flex: none;
+  border-radius: 999px;
+  background: var(--background-modifier-hover);
+  border: 1px solid var(--background-modifier-border);
+}
+
+.mermaid-scribe-md-block-toggle .mermaid-scribe-block-seg {
+  background: var(--background-primary);
+  box-shadow: var(--shadow-s);
+}
+
+.mermaid-scribe-block-seg-thumb {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  left: 3px;
+  width: calc((100% - 6px) / 2);
+  border-radius: 999px;
+  background: var(--text-normal);
+  transition: transform 0.3s cubic-bezier(0.65, 0, 0.35, 1);
+  pointer-events: none;
+}
+
+.mermaid-scribe-block-seg[data-mode="preview"] .mermaid-scribe-block-seg-thumb {
+  transform: translateX(100%);
+}
+
+.mermaid-scribe-md-block-toggle .mermaid-scribe-block-seg-btn {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 10px;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  background-color: transparent;
+  box-shadow: none;
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+  font-weight: 500;
+  white-space: nowrap;
+  transition: color 0.2s ease;
+}
+
+.mermaid-scribe-md-block-toggle .mermaid-scribe-block-seg-btn:hover {
+  background: transparent;
+  background-color: transparent;
+  box-shadow: none;
+  color: var(--text-normal);
+}
+
+.mermaid-scribe-md-block-toggle .mermaid-scribe-block-seg-btn.is-active,
+.mermaid-scribe-md-block-toggle .mermaid-scribe-block-seg-btn.is-active:hover {
+  background: transparent;
+  background-color: transparent;
+  color: var(--background-primary);
+}
+
+.mermaid-scribe-md-block-toggle .mermaid-scribe-block-seg-btn svg {
+  width: 12px;
+  height: 12px;
+}
+
+.mermaid-scribe-md-block-panel {
+  position: fixed;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  padding: 10px;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-l, 12px);
+  background: var(--background-primary);
+  box-shadow: var(--shadow-s);
+  overflow: auto;
+}
+
+.mermaid-scribe-md-block-panel.is-code-only,
+.mermaid-scribe-md-block-panel.is-hidden {
+  display: none;
+}
+
+.mermaid-scribe-md-block-preview {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+}
+
+.mermaid-scribe-md-block-preview svg {
+  max-width: 100%;
+  height: auto;
+  display: block;
+  margin: 0;
+}
+
+.mermaid-scribe-md-block-staging {
+  position: absolute;
+  left: -10000px;
+  top: 0;
+  width: 800px;
+}
+
+.mermaid-scribe-md-block-empty,
+.mermaid-scribe-md-block-loading {
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+}
+
 .mermaid-scribe-editor-wrap {
   position: absolute;
   top: 8px;
