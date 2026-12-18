@@ -32,8 +32,11 @@ class MarkdownBlockController {
   private positionFrame: number | null = null;
   private destroyed = false;
   private cssRef: EventRef | null;
+  private activeLeafRef: EventRef | null;
+  private layoutRef: EventRef | null;
   private readonly onScroll: () => void;
   private readonly onWindowResize: () => void;
+  private readonly onFocusChange: () => void;
   private readonly resizeObserver: ResizeObserver;
 
   constructor(
@@ -109,12 +112,26 @@ class MarkdownBlockController {
         this.scheduleRender(0);
       }
     });
+    // Hiding must also react to focus/layout transitions: Obsidian's Live
+    // Preview re-renders a code block when the editor loses focus (or the
+    // note switches mode), while the CodeMirror selection may not change.
+    this.onFocusChange = () => this.schedulePosition();
+    this.activeLeafRef = plugin.app.workspace.on(
+      "active-leaf-change",
+      this.onFocusChange,
+    );
+    this.layoutRef = plugin.app.workspace.on(
+      "layout-change",
+      this.onFocusChange,
+    );
 
     this.onScroll = () => this.schedulePosition();
     this.onWindowResize = () => this.schedulePosition();
     view.scrollDOM.addEventListener("scroll", this.onScroll, {
       passive: true,
     });
+    view.dom.addEventListener("focusin", this.onFocusChange);
+    view.dom.addEventListener("focusout", this.onFocusChange);
     window.addEventListener("resize", this.onWindowResize);
     this.resizeObserver = new ResizeObserver(() => this.schedulePosition());
     this.resizeObserver.observe(view.dom);
@@ -222,7 +239,10 @@ class MarkdownBlockController {
 
   private positionUi(): void {
     const view = this.view;
-    if (!view.dom.isConnected) {
+    // Only show the toggle/panel while this editor is actually focused on
+    // the fence source. When focus leaves (or Obsidian switches the block to
+    // its rendered preview), hide the floating UI so nothing lingers.
+    if (!view.dom.isConnected || !view.hasFocus) {
       this.hideFloating();
       return;
     }
@@ -361,11 +381,21 @@ class MarkdownBlockController {
       this.positionFrame = null;
     }
     this.view.scrollDOM.removeEventListener("scroll", this.onScroll);
+    this.view.dom.removeEventListener("focusin", this.onFocusChange);
+    this.view.dom.removeEventListener("focusout", this.onFocusChange);
     window.removeEventListener("resize", this.onWindowResize);
     this.resizeObserver.disconnect();
     if (this.cssRef) {
       this.plugin.app.workspace.offref(this.cssRef);
       this.cssRef = null;
+    }
+    if (this.activeLeafRef) {
+      this.plugin.app.workspace.offref(this.activeLeafRef);
+      this.activeLeafRef = null;
+    }
+    if (this.layoutRef) {
+      this.plugin.app.workspace.offref(this.layoutRef);
+      this.layoutRef = null;
     }
     this.toggleEl.remove();
     this.panelEl.remove();
