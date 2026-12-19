@@ -1,5 +1,5 @@
 import type { EventRef } from "obsidian";
-import { setIcon } from "obsidian";
+import { Notice, setIcon } from "obsidian";
 import { EditorState, Extension, Range, StateField } from "@codemirror/state";
 import {
   Decoration,
@@ -9,7 +9,12 @@ import {
 } from "@codemirror/view";
 import type MermaidScribePlugin from "../main";
 import { t } from "../i18n";
+import { ExportModal } from "../modals/export-modal";
 import { renderMermaidInto } from "../rendering/diagram-render";
+import {
+  defaultPathBesideFile,
+  exportDiagram,
+} from "../utils/diagram-export";
 import { getCachedMermaidFences, stripQuotePrefix } from "./mermaid-fence";
 
 export type MarkdownBlockMode = "code" | "preview";
@@ -21,7 +26,16 @@ class MarkdownBlockController {
   private readonly toggleEl: HTMLElement;
   private readonly segEl: HTMLElement;
   private readonly panelEl: HTMLElement;
+  private readonly viewportEl: HTMLElement;
   private readonly previewEl: HTMLElement;
+  private zoomLabelEl: HTMLElement | null = null;
+  private zoom = 1;
+  private panX = 0;
+  private panY = 0;
+  private viewInitialized = false;
+  private diagramWidth = 0;
+  private diagramHeight = 0;
+  private diagramSvgEl: SVGSVGElement | null = null;
   private readonly buttons: Array<{ mode: MarkdownBlockMode; el: HTMLButtonElement }>;
   private code: string;
   private fenceFrom: number;
@@ -99,9 +113,59 @@ class MarkdownBlockController {
     this.panelEl = activeDocument.body.createDiv({
       cls: "mermaid-scribe-md-block-panel is-hidden",
     });
-    this.previewEl = this.panelEl.createDiv({
+
+    const downloadWrap = this.panelEl.createDiv({
+      cls: "mermaid-scribe-preview-download",
+    });
+    const downloadButton = downloadWrap.createEl("button", {
+      attr: {
+        type: "button",
+        title: t("toolbar.download"),
+        "aria-label": t("toolbar.download"),
+      },
+    });
+    setIcon(downloadButton, "download");
+    downloadButton.addEventListener("click", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      this.openExportModal();
+    });
+
+    const controls = this.panelEl.createDiv({
+      cls: "mermaid-scribe-preview-controls",
+    });
+    this.zoomLabelEl = controls.createSpan({
+      cls: "mermaid-scribe-preview-zoom-label",
+      text: "100%",
+    });
+    const controlButton = (
+      icon: string,
+      tooltip: string,
+      onClick: () => void,
+    ) => {
+      const button = controls.createEl("button", {
+        attr: { type: "button", title: tooltip, "aria-label": tooltip },
+      });
+      setIcon(button, icon);
+      button.addEventListener("click", (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        onClick();
+      });
+    };
+    controlButton("zoom-in", t("preview.zoomIn"), () => this.zoomBy(1.25));
+    controlButton("zoom-out", t("preview.zoomOut"), () => this.zoomBy(1 / 1.25));
+    controlButton("rotate-ccw", t("preview.reset"), () => this.fitToWindow());
+
+    this.viewportEl = this.panelEl.createDiv({
+      cls: "mermaid-scribe-md-block-viewport",
+    });
+    this.previewEl = this.viewportEl.createDiv({
       cls: "mermaid-scribe-md-block-preview",
     });
+    this.registerPanning(this.viewportEl);
+    this.registerWheelZoom(this.viewportEl);
+
     this.panelEl.addEventListener("mousedown", (event) => {
       event.preventDefault();
       event.stopPropagation();
@@ -313,6 +377,26 @@ class MarkdownBlockController {
     this.panelEl.style.top = `${panelTop}px`;
     this.panelEl.style.width = `${width}px`;
     this.panelEl.style.maxHeight = `${maxHeight}px`;
+    this.panelEl.style.height = `${Math.max(140, Math.min(480, maxHeight))}px`;
+
+    if (this.diagramSvgEl) {
+      if (!this.viewInitialized) {
+        this.fitToWindow();
+      } else {
+        this.applyViewportTransform();
+      }
+    }
+  }
+
+  private resetPreviewView(): void {
+    this.diagramSvgEl = null;
+    this.diagramWidth = 0;
+    this.diagramHeight = 0;
+    this.viewInitialized = false;
+    this.zoom = 1;
+    this.panX = 0;
+    this.panY = 0;
+    this.applyViewportTransform();
   }
 
   private async render(): Promise<void> {
@@ -321,6 +405,8 @@ class MarkdownBlockController {
     const token = ++this.renderToken;
 
     if (!code) {
+      this.resetPreviewView();
+      this.previewEl.addClass("is-message");
       this.previewEl.empty();
       this.previewEl.createDiv({
         cls: "mermaid-scribe-md-block-empty",
@@ -331,6 +417,7 @@ class MarkdownBlockController {
     }
 
     if (!this.previewEl.querySelector("svg")) {
+      this.previewEl.addClass("is-message");
       this.previewEl.empty();
       this.previewEl.createDiv({
         cls: "mermaid-scribe-md-block-loading",
@@ -338,8 +425,10 @@ class MarkdownBlockController {
       });
     }
 
+    // Render/measure in an offscreen 800px-wide staging box outside the
+    // zoomed canvas, so the measured size is the unzoomed baseline.
     const staging = createDiv({ cls: "mermaid-scribe-md-block-staging" });
-    this.previewEl.appendChild(staging);
+    this.panelEl.appendChild(staging);
     try {
       await renderMermaidInto(
         this.plugin,
@@ -352,12 +441,15 @@ class MarkdownBlockController {
     } catch (error) {
       staging.remove();
       if (this.destroyed || token !== this.renderToken) return;
+      this.resetPreviewView();
+      this.previewEl.addClass("is-message");
       this.previewEl.empty();
       this.previewEl.createDiv({
         cls: "mermaid-scribe-error",
         text: String(error),
       });
       this.renderedCode = code;
+      this.schedulePosition();
       return;
     }
 
@@ -365,11 +457,231 @@ class MarkdownBlockController {
       staging.remove();
       return;
     }
-    staging.classList.remove("mermaid-scribe-md-block-staging");
+    const svg = staging.querySelector("svg");
+    if (!svg) {
+      staging.remove();
+      this.resetPreviewView();
+      this.previewEl.addClass("is-message");
+      this.previewEl.empty();
+      this.previewEl.createDiv({
+        cls: "mermaid-scribe-error",
+        text: "Invalid SVG from Mermaid renderer.",
+      });
+      this.renderedCode = code;
+      this.schedulePosition();
+      return;
+    }
+
+    const keepView = this.viewInitialized && this.diagramSvgEl !== null;
+    const measured = this.pinDiagramSize(svg);
+    this.diagramSvgEl = svg;
+    this.previewEl.removeClass("is-message");
     this.previewEl.empty();
-    this.previewEl.appendChild(staging);
+    this.previewEl.appendChild(svg);
+    staging.remove();
+
+    if (keepView && measured) {
+      this.applyViewportTransform();
+    } else {
+      this.viewInitialized = false;
+      this.zoom = 1;
+      this.panX = 0;
+      this.panY = 0;
+      if (!measured) {
+        this.diagramWidth = 0;
+        this.diagramHeight = 0;
+      }
+      this.fitToWindow();
+      if (!this.viewInitialized) this.applyViewportTransform();
+    }
     this.renderedCode = code;
     this.schedulePosition();
+  }
+
+  private pinDiagramSize(svg: SVGSVGElement): boolean {
+    const rect = svg.getBoundingClientRect();
+    let width = rect.width;
+    let height = rect.height;
+    if (!width || !height) {
+      const viewBox = (svg.getAttribute("viewBox") ?? "")
+        .split(/[\s,]+/)
+        .map(Number);
+      if (viewBox.length === 4 && viewBox.every(Number.isFinite)) {
+        width = viewBox[2];
+        height = viewBox[3];
+      }
+    }
+    if (!width || !height) return false;
+    // Drop Mermaid's inline size caps only; the rest of the inline style
+    // (theme variables) must stay.
+    svg.style.removeProperty("max-width");
+    svg.style.removeProperty("max-height");
+    svg.style.width = `${width}px`;
+    svg.style.height = `${height}px`;
+    this.diagramWidth = width;
+    this.diagramHeight = height;
+    return true;
+  }
+
+  /** Drag-to-pan inside the floating preview. */
+  private registerPanning(viewport: HTMLElement): void {
+    viewport.addEventListener("mousedown", (event) => {
+      if (event.button !== 0) return;
+      event.preventDefault();
+      const startX = event.clientX;
+      const startY = event.clientY;
+      const startPanX = this.panX;
+      const startPanY = this.panY;
+      viewport.addClass("is-panning");
+
+      const onMove = (moveEvent: MouseEvent) => {
+        this.panX = startPanX + (moveEvent.clientX - startX);
+        this.panY = startPanY + (moveEvent.clientY - startY);
+        this.applyViewportTransform();
+      };
+      const onUp = () => {
+        viewport.removeClass("is-panning");
+        window.removeEventListener("mousemove", onMove);
+        window.removeEventListener("mouseup", onUp);
+      };
+      window.addEventListener("mousemove", onMove);
+      window.addEventListener("mouseup", onUp);
+    });
+  }
+
+  /** Mouse wheel zoom anchored at the pointer position. */
+  private registerWheelZoom(viewport: HTMLElement): void {
+    viewport.addEventListener(
+      "wheel",
+      (event) => {
+        if (!this.diagramWidth || !this.diagramHeight) return;
+        event.preventDefault();
+
+        const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? 400 : 1;
+        const delta = event.deltaY * unit;
+        if (delta === 0) return;
+
+        const factor = Math.min(1.5, Math.max(0.67, Math.pow(1.0015, -delta)));
+        const rect = viewport.getBoundingClientRect();
+        this.zoomAtPoint(
+          factor,
+          event.clientX - rect.left,
+          event.clientY - rect.top,
+        );
+      },
+      { passive: false },
+    );
+  }
+
+  private zoomAtPoint(factor: number, pointX: number, pointY: number): void {
+    if (!this.diagramWidth || !this.diagramHeight) return;
+    const next = Math.min(8, Math.max(0.1, this.zoom * factor));
+    if (next === this.zoom) return;
+    this.panX = pointX - (pointX - this.panX) * (next / this.zoom);
+    this.panY = pointY - (pointY - this.panY) * (next / this.zoom);
+    this.zoom = next;
+    this.applyViewportTransform();
+  }
+
+  private clampPan(): void {
+    const viewport = this.viewportEl;
+    if (!viewport || !this.diagramWidth || !this.diagramHeight) return;
+    const vw = viewport.clientWidth;
+    const vh = viewport.clientHeight;
+    if (!vw || !vh) return;
+    const scaledW = this.diagramWidth * this.zoom;
+    const scaledH = this.diagramHeight * this.zoom;
+    if (scaledW <= vw) {
+      this.panX = (vw - scaledW) / 2;
+    } else {
+      this.panX = Math.min(0, Math.max(vw - scaledW, this.panX));
+    }
+    if (scaledH <= vh) {
+      this.panY = (vh - scaledH) / 2;
+    } else {
+      this.panY = Math.min(0, Math.max(vh - scaledH, this.panY));
+    }
+  }
+
+  private applyViewportTransform(): void {
+    this.clampPan();
+    this.previewEl.style.zoom = String(this.zoom);
+    this.previewEl.style.transform = `translate(${this.panX / this.zoom}px, ${this.panY / this.zoom}px)`;
+    if (this.zoomLabelEl) {
+      this.zoomLabelEl.setText(`${Math.round(this.zoom * 100)}%`);
+    }
+  }
+
+  private zoomBy(factor: number): void {
+    const viewport = this.viewportEl;
+    if (!viewport || !this.diagramWidth || !this.diagramHeight) return;
+    const next = Math.min(8, Math.max(0.1, this.zoom * factor));
+    const cx = viewport.clientWidth / 2;
+    const cy = viewport.clientHeight / 2;
+    this.panX = cx - (cx - this.panX) * (next / this.zoom);
+    this.panY = cy - (cy - this.panY) * (next / this.zoom);
+    this.zoom = next;
+    this.applyViewportTransform();
+  }
+
+  private fitToWindow(): void {
+    const viewport = this.viewportEl;
+    const width = this.diagramWidth;
+    const height = this.diagramHeight;
+    if (
+      !viewport ||
+      !width ||
+      !height ||
+      !viewport.clientWidth ||
+      !viewport.clientHeight
+    ) {
+      return;
+    }
+    const pad = 12;
+    const availW = Math.max(1, viewport.clientWidth - pad * 2);
+    const availH = Math.max(1, viewport.clientHeight - pad * 2);
+    const scale = Math.max(0.1, Math.min(1, availW / width, availH / height));
+    this.zoom = scale;
+    this.panX = (viewport.clientWidth - width * scale) / 2;
+    this.panY = (viewport.clientHeight - height * scale) / 2;
+    this.viewInitialized = true;
+    this.applyViewportTransform();
+  }
+
+  private serializeDiagramSvg(): string | null {
+    const svg = this.diagramSvgEl;
+    if (!svg) return null;
+    const clone = svg.cloneNode(true) as SVGElement;
+    clone.setAttribute("xmlns", "http://www.w3.org/2000/svg");
+    clone.setAttribute("xmlns:xlink", "http://www.w3.org/1999/xlink");
+    clone.style.removeProperty("max-width");
+    clone.style.removeProperty("max-height");
+    clone.style.width = `${this.diagramWidth || svg.clientWidth || 800}px`;
+    clone.style.height = this.diagramHeight
+      ? `${this.diagramHeight}px`
+      : "auto";
+    return new XMLSerializer().serializeToString(clone);
+  }
+
+  private openExportModal(): void {
+    const svg = this.serializeDiagramSvg();
+    if (!svg) {
+      new Notice(t("export.empty"));
+      return;
+    }
+    const file = this.plugin.app.workspace.getActiveFile();
+    const baseName = file?.basename ?? "diagram";
+    new ExportModal(this.plugin.app, svg, baseName, (options) => {
+      void exportDiagram({
+        app: this.plugin.app,
+        svg,
+        options,
+        defaultPath: (kind) =>
+          defaultPathBesideFile(this.plugin.app, file?.path, baseName, kind),
+        folder: file?.parent?.path ?? "",
+        baseName,
+      });
+    }).open();
   }
 
   destroy(): void {
@@ -499,10 +811,10 @@ function buildDecorations(
 
 /**
  * Markdown-editor interface for mermaid code blocks: while the cursor is
- * inside a fence, a 仅代码 / 实时预览 toggle floats at the code block's
- * top-right corner; in live preview mode the diagram renders into a floating
- * panel on the right using Obsidian's native Mermaid renderer, updating as
- * you type.
+ * inside a fence, a 代码 / 预览 toggle floats at the code block's top-right
+ * corner; in preview mode the diagram renders into a floating panel on the
+ * right using Obsidian's native Mermaid renderer, with export and zoom/pan
+ * controls matching the `.mmd` preview, updating as you type.
  *
  * Block decorations are only allowed from state fields (not view plugins).
  */

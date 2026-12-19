@@ -2,7 +2,6 @@ import {
   Notice,
   TextFileView,
   WorkspaceLeaf,
-  normalizePath,
   setIcon,
 } from "obsidian";
 import { Compartment, EditorState, Extension } from "@codemirror/state";
@@ -62,8 +61,11 @@ import { mermaidDocumentLinter } from "../editor/mermaid-diagnostics";
 import { renderMermaidInto } from "../rendering/diagram-render";
 import { extractSymbols, MermaidSymbol } from "../analysis/symbols";
 import { ConfirmReplaceModal } from "../modals/confirm-replace-modal";
-import { ExportModal, ExportOptions } from "../modals/export-modal";
-import { saveFileWithDialog } from "../utils/save-file";
+import { ExportModal } from "../modals/export-modal";
+import {
+  defaultPathBesideFile,
+  exportDiagram,
+} from "../utils/diagram-export";
 import { t, templateLabel } from "../i18n";
 import type MermaidScribePlugin from "../main";
 
@@ -213,96 +215,6 @@ function wordAt(
     }
   }
   return null;
-}
-
-/** Adds a white backdrop rect so SVG exports are not transparent. */
-function withOpaqueBackground(svgMarkup: string): string {
-  const parsed = new DOMParser().parseFromString(svgMarkup, "image/svg+xml");
-  const root = parsed.documentElement as unknown as SVGSVGElement;
-  if (!root || root.nodeName.toLowerCase() === "parsererror") {
-    return svgMarkup;
-  }
-  const viewBox = (root.getAttribute("viewBox") ?? "")
-    .split(/[\s,]+/)
-    .map(Number);
-  const width =
-    viewBox.length === 4 && Number.isFinite(viewBox[2])
-      ? viewBox[2]
-      : parseFloat(root.getAttribute("width") ?? "") || 800;
-  const height =
-    viewBox.length === 4 && Number.isFinite(viewBox[3])
-      ? viewBox[3]
-      : parseFloat(root.getAttribute("height") ?? "") || 600;
-  const rect = createSvg("rect", {
-    attr: {
-      x: "0",
-      y: "0",
-      width: String(width),
-      height: String(height),
-      fill: "#ffffff",
-    },
-  });
-  root.insertBefore(rect, root.firstChild);
-  return new XMLSerializer().serializeToString(root);
-}
-
-async function svgToPng(
-  svg: string,
-  scale: number,
-  transparent = true,
-): Promise<ArrayBuffer> {
-  const parsed = new DOMParser().parseFromString(svg, "image/svg+xml");
-  const svgEl = parsed.documentElement as unknown as SVGSVGElement;
-
-  let width = parseFloat(svgEl.getAttribute("width") ?? "");
-  let height = parseFloat(svgEl.getAttribute("height") ?? "");
-  const viewBox = (svgEl.getAttribute("viewBox") ?? "")
-    .split(/[\s,]+/)
-    .map(Number);
-
-  if (!Number.isFinite(width) || !Number.isFinite(height)) {
-    if (viewBox.length === 4 && viewBox.every(Number.isFinite)) {
-      width = viewBox[2];
-      height = viewBox[3];
-    }
-  }
-  if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) {
-    width = 800;
-    height = 600;
-  }
-
-  svgEl.setAttribute("width", String(width));
-  svgEl.setAttribute("height", String(height));
-
-  const serialized = new XMLSerializer().serializeToString(svgEl);
-  const url = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(serialized)}`;
-
-  const image = new Image();
-  await new Promise<void>((resolve, reject) => {
-    image.onload = () => resolve();
-    image.onerror = () => reject(new Error(t("export.decodeFailed")));
-    image.src = url;
-  });
-
-  const canvas = createEl("canvas");
-  canvas.width = Math.max(1, Math.round(width * scale));
-  canvas.height = Math.max(1, Math.round(height * scale));
-
-  const context = canvas.getContext("2d");
-  if (!context) throw new Error(t("export.canvasUnavailable"));
-
-  if (!transparent) {
-    context.fillStyle = "#ffffff";
-    context.fillRect(0, 0, canvas.width, canvas.height);
-  }
-  context.drawImage(image, 0, 0, canvas.width, canvas.height);
-
-  const blob = await new Promise<Blob | null>((resolve) =>
-    canvas.toBlob(resolve, "image/png"),
-  );
-  if (!blob) throw new Error(t("export.pngEncodeFailed"));
-
-  return blob.arrayBuffer();
 }
 
 export class MmdView extends TextFileView {
@@ -1166,71 +1078,22 @@ export class MmdView extends TextFileView {
       svg,
       this.file?.basename ?? "diagram",
       (options) => {
-        void this.performExport(svg, options);
+        void exportDiagram({
+          app: this.app,
+          svg,
+          options,
+          defaultPath: (kind) =>
+            defaultPathBesideFile(
+              this.app,
+              this.file?.path,
+              this.file?.basename ?? "diagram",
+              kind,
+            ),
+          folder: this.file?.parent?.path ?? "",
+          baseName: this.file?.basename ?? "diagram",
+        });
       },
     ).open();
-  }
-
-  /** Default "save as" location: next to the source file, as an absolute path. */
-  private defaultSavePath(kind: "svg" | "png"): string {
-    const name = `${this.file?.basename ?? "diagram"}.${kind}`;
-    const adapter = this.app.vault.adapter as unknown as {
-      getFullPath?: (path: string) => string;
-    };
-    try {
-      if (this.file && typeof adapter.getFullPath === "function") {
-        const full = adapter.getFullPath(this.file.path).replace(/\\/g, "/");
-        const dir = full.slice(0, full.lastIndexOf("/") + 1);
-        if (dir) return `${dir}${name}`;
-      }
-    } catch {
-      // Ignore: fall back to a bare file name.
-    }
-    return name;
-  }
-
-  private async performExport(
-    baseSvg: string,
-    options: ExportOptions,
-  ): Promise<void> {
-    try {
-      const svg =
-        options.transparent
-          ? baseSvg
-          : withOpaqueBackground(baseSvg);
-      const data: string | ArrayBuffer =
-        options.format === "svg"
-          ? svg
-          : await svgToPng(svg, options.scale, options.transparent);
-
-      // Preferred: native "Save as" dialog (any folder, any file name).
-      const saved = saveFileWithDialog(data, {
-        title: t("export.saveTitle"),
-        defaultPath: this.defaultSavePath(options.format),
-        filterName:
-          options.format === "svg"
-            ? t("export.filterSvg")
-            : t("export.filterPng"),
-        extensions: [options.format],
-      });
-      if (saved.status === "canceled") return;
-      if (saved.status === "saved") {
-        new Notice(t("export.done", { path: saved.path }));
-        return;
-      }
-
-      // Fallback (no desktop dialog bridge): save into the vault as before.
-      const path = await this.uniqueExportPath(options.format);
-      if (options.format === "svg") {
-        await this.app.vault.create(path, svg);
-      } else {
-        await this.app.vault.createBinary(path, data as ArrayBuffer);
-      }
-      new Notice(t("export.done", { path }));
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      new Notice(t("export.failed", { message }));
-    }
   }
 
   /**
@@ -1253,25 +1116,5 @@ export class MmdView extends TextFileView {
       ? `${this.diagramHeight}px`
       : "auto";
     return new XMLSerializer().serializeToString(clone);
-  }
-
-  private async uniqueExportPath(kind: "svg" | "png"): Promise<string> {
-    const file = this.file;
-    const folder = file?.parent?.path ?? "";
-    const base = file?.basename ?? "diagram";
-    const build = (suffix: string) =>
-      normalizePath(
-        folder && folder !== "/"
-          ? `${folder}/${base}${suffix}.${kind}`
-          : `${base}${suffix}.${kind}`,
-      );
-
-    let candidate = build("");
-    let index = 1;
-    while (this.app.vault.getAbstractFileByPath(candidate)) {
-      candidate = build(` ${index}`);
-      index++;
-    }
-    return candidate;
   }
 }

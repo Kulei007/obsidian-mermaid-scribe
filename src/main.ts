@@ -78,7 +78,7 @@ interface EmbedRegistryLike {
 
 export default class MermaidScribePlugin extends Plugin {
   settings: MermaidScribeSettings = { ...DEFAULT_SETTINGS };
-  /** 仅代码 / 实时预览 mode for md mermaid code block editing widgets. */
+  /** 代码 / 预览 mode for md mermaid code block editing widgets. */
   mdBlockMode: "code" | "preview" = "code";
   private extensionsRegistered = false;
   private embedRegistry: EmbedRegistryLike | null = null;
