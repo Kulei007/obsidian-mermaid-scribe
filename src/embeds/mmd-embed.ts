@@ -44,7 +44,7 @@ export class MermaidEmbed extends MarkdownRenderChild {
     const token = ++this.renderToken;
     this.containerEl.empty();
     const container = this.containerEl.createDiv({
-      cls: "mermaid-scribe-embed-content",
+      cls: `mermaid-scribe-embed-content ${this.plugin.alignmentClass()}`,
     });
 
     try {

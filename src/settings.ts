@@ -11,6 +11,7 @@ export interface MermaidScribeSettings {
   mdHighlightingEnabled: boolean;
   mdCompletionEnabled: boolean;
   diagramThemeSource: "obsidian" | "frontmatter";
+  diagramAlignment: "left" | "center" | "right";
 }
 
 export const DEFAULT_SETTINGS: MermaidScribeSettings = {
@@ -20,6 +21,7 @@ export const DEFAULT_SETTINGS: MermaidScribeSettings = {
   mdHighlightingEnabled: true,
   mdCompletionEnabled: true,
   diagramThemeSource: "obsidian",
+  diagramAlignment: "left",
 };
 
 export class MermaidScribeSettingTab extends PluginSettingTab {
@@ -97,6 +99,19 @@ export class MermaidScribeSettingTab extends PluginSettingTab {
               },
             },
           },
+          {
+            name: t("settings.alignment.name"),
+            desc: t("settings.alignment.desc"),
+            control: {
+              type: "dropdown",
+              key: "diagramAlignment",
+              options: {
+                left: t("settings.alignment.left"),
+                center: t("settings.alignment.center"),
+                right: t("settings.alignment.right"),
+              },
+            },
+          },
         ],
       },
       {
@@ -162,6 +177,9 @@ export class MermaidScribeSettingTab extends PluginSettingTab {
     if (key === "diagramThemeSource") {
       this.plugin.settings.diagramThemeSource =
         value === "frontmatter" ? "frontmatter" : "obsidian";
+    } else if (key === "diagramAlignment") {
+      this.plugin.settings.diagramAlignment =
+        value === "center" || value === "right" ? value : "left";
     } else {
       const settings = this.plugin.settings as unknown as Record<string, unknown>;
       settings[key] = value;
@@ -169,6 +187,8 @@ export class MermaidScribeSettingTab extends PluginSettingTab {
     await this.plugin.saveSettings();
     if (key === "diagramThemeSource") {
       this.plugin.refreshMmdPreviews();
+    } else if (key === "diagramAlignment") {
+      this.plugin.applyAlignmentToOpenContent();
     }
   }
 

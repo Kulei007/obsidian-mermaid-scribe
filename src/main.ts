@@ -89,6 +89,7 @@ export default class MermaidScribePlugin extends Plugin {
 
   async onload(): Promise<void> {
     await this.loadSettings();
+    this.applyAlignmentToOpenContent();
 
     this.registerView(VIEW_TYPE_MMD, (leaf) => new MmdView(leaf, this));
     if (this.settings.takeOverMmdExtensions) {
@@ -184,6 +185,7 @@ export default class MermaidScribePlugin extends Plugin {
   }
 
   onunload(): void {
+    this.clearAlignmentClasses();
     if (this.embedRegistry) {
       try {
         if (typeof this.embedRegistry.unregisterExtensions === "function") {
@@ -203,6 +205,9 @@ export default class MermaidScribePlugin extends Plugin {
   async loadSettings(): Promise<void> {
     const data = (await this.loadData()) as Partial<MermaidScribeSettings> | null;
     this.settings = Object.assign({}, DEFAULT_SETTINGS, data ?? {});
+    if (!["left", "center", "right"].includes(this.settings.diagramAlignment)) {
+      this.settings.diagramAlignment = "left";
+    }
   }
 
   async saveSettings(): Promise<void> {
@@ -216,6 +221,64 @@ export default class MermaidScribePlugin extends Plugin {
       if (view instanceof MmdView) {
         view.refreshPreview();
       }
+    }
+  }
+
+  /** CSS class applied to rendered Markdown blocks/embeds for alignment. */
+  alignmentClass(): string {
+    return `mermaid-scribe-align-${this.settings.diagramAlignment}`;
+  }
+
+  private alignmentDocuments(): Document[] {
+    const docs = new Set<Document>();
+    docs.add(activeDocument);
+    this.app.workspace.iterateAllLeaves((leaf) => {
+      const doc = leaf.view?.containerEl?.ownerDocument;
+      if (doc) docs.add(doc);
+    });
+    return Array.from(docs);
+  }
+
+  /** Updates alignment classes on already rendered blocks and embeds. */
+  applyAlignmentToOpenContent(): void {
+    const alignment = this.alignmentClass();
+    for (const doc of this.alignmentDocuments()) {
+      const body = doc.body;
+      body.classList.remove(
+        "mermaid-scribe-align-left",
+        "mermaid-scribe-align-center",
+        "mermaid-scribe-align-right",
+      );
+      body.classList.add(alignment);
+      doc
+        .querySelectorAll<HTMLElement>(".mermaid-scribe-embed-content")
+        .forEach((element) => {
+          element.classList.remove(
+            "mermaid-scribe-align-left",
+            "mermaid-scribe-align-center",
+            "mermaid-scribe-align-right",
+          );
+          element.classList.add(alignment);
+        });
+    }
+  }
+
+  private clearAlignmentClasses(): void {
+    for (const doc of this.alignmentDocuments()) {
+      doc.body.classList.remove(
+        "mermaid-scribe-align-left",
+        "mermaid-scribe-align-center",
+        "mermaid-scribe-align-right",
+      );
+      doc
+        .querySelectorAll<HTMLElement>(".mermaid-scribe-embed-content")
+        .forEach((element) => {
+          element.classList.remove(
+            "mermaid-scribe-align-left",
+            "mermaid-scribe-align-center",
+            "mermaid-scribe-align-right",
+          );
+        });
     }
   }
 
@@ -348,7 +411,9 @@ export default class MermaidScribePlugin extends Plugin {
 
         embed.empty();
         embed.addClass("mermaid-scribe-embed");
-        const container = embed.createDiv({ cls: "mermaid-scribe-embed-content" });
+        const container = embed.createDiv({
+          cls: `mermaid-scribe-embed-content ${this.alignmentClass()}`,
+        });
 
         const file = this.app.metadataCache.getFirstLinkpathDest(
           linkpath,

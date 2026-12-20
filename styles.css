@@ -621,9 +621,48 @@
   margin: 0.5em 0;
 }
 
+.mermaid-scribe-embed-content {
+  display: flex;
+  justify-content: flex-start;
+  align-items: flex-start;
+  overflow-x: auto;
+}
+
+.mermaid-scribe-embed-content.mermaid-scribe-align-left {
+  justify-content: flex-start;
+}
+
+.mermaid-scribe-embed-content.mermaid-scribe-align-center {
+  justify-content: center;
+}
+
+.mermaid-scribe-embed-content.mermaid-scribe-align-right {
+  justify-content: flex-end;
+}
+
 .mermaid-scribe-embed-content svg {
   max-width: 100%;
   height: auto;
+  margin: 0;
+}
+
+/* Alignment for mermaid code blocks rendered by Obsidian in Markdown notes. */
+body.mermaid-scribe-align-left div.mermaid {
+  display: flex;
+  justify-content: flex-start;
+  align-items: flex-start;
+}
+
+body.mermaid-scribe-align-center div.mermaid {
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+}
+
+body.mermaid-scribe-align-right div.mermaid {
+  display: flex;
+  justify-content: flex-end;
+  align-items: flex-start;
 }
 
 .mermaid-scribe-embed-empty {

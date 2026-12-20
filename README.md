@@ -93,6 +93,7 @@ Add `Kulei007/obsidian-mermaid-scribe` in [BRAT](https://github.com/TfTHacker/ob
 | Preview debounce | 250 ms | Delay before the preview re-renders after typing. |
 | Default diagram type | `flowchart TD` | Used for new files and to preselect the insert dialog. |
 | Diagram theme source | Follow Obsidian | `frontmatter` renders `.mmd` previews and embeds with the diagram's own `---` config (experimental). Code fences inside notes always follow Obsidian. |
+| Diagram alignment | Left | Alignment of rendered diagrams inside Markdown code blocks and `![[x.mmd]]` embeds; the `.mmd` split preview always fits and centers. Takes effect immediately. |
 | Highlight mermaid blocks in Markdown | On | Toggles fence highlighting in notes. |
 | Complete mermaid blocks in Markdown | On | Toggles fence completion in notes. |
 | Syntax diagnostics | — | Shows whether Obsidian's bundled Mermaid parser is available. |
