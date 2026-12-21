@@ -34,6 +34,11 @@ import { snippetViewTracker } from "./editor/snippets";
 import { isInMermaidContent } from "./editor/mermaid-fence";
 import { renderMermaidInto } from "./rendering/diagram-render";
 import {
+  closeFullscreenDiagram,
+  mountFullscreenButton,
+} from "./rendering/fullscreen";
+import { registerRenderedMermaidFullscreen } from "./rendering/rendered-fullscreen";
+import {
   canonicalQuotePrefix,
   scanMermaidFences,
   stripQuotePrefix,
@@ -135,6 +140,7 @@ export default class MermaidScribePlugin extends Plugin {
     this.registerEditorSuggest(new MermaidEditorSuggest(this));
 
     this.registerMmdEmbeds();
+    registerRenderedMermaidFullscreen(this);
 
     this.addCommand({
       id: "insert-mermaid-diagram",
@@ -187,6 +193,7 @@ export default class MermaidScribePlugin extends Plugin {
   }
 
   onunload(): void {
+    closeFullscreenDiagram();
     this.clearAlignmentClasses();
     if (this.embedRegistry) {
       try {
@@ -445,6 +452,13 @@ export default class MermaidScribePlugin extends Plugin {
             file.path,
             this,
           );
+          if (container.querySelector("svg")) {
+            mountFullscreenButton(
+              embed,
+              () => container.querySelector("svg"),
+              file.basename,
+            );
+          }
         } catch (error) {
           container.empty();
           container.createDiv({

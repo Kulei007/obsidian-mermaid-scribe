@@ -1043,3 +1043,265 @@ body.mermaid-scribe-align-right div.mermaid {
   }
 
 }
+
+
+/* Fullscreen button on rendered Markdown Mermaid blocks and ![[*.mmd]] embeds. */
+.mermaid-scribe-fs-host {
+  position: relative;
+}
+.mermaid-scribe-fullscreen-btn {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 5;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 10px;
+  background: rgba(18, 18, 22, 0.62);
+  -webkit-backdrop-filter: blur(12px) saturate(1.3);
+  backdrop-filter: blur(12px) saturate(1.3);
+  color: #fff;
+  cursor: pointer;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+  opacity: 0;
+  transform: translateY(-6px) scale(0.94);
+  pointer-events: none;
+  transition:
+    opacity 0.18s ease,
+    transform 0.18s cubic-bezier(0.22, 1, 0.36, 1),
+    background 0.15s ease,
+    box-shadow 0.15s ease;
+}
+.mermaid-scribe-fs-host:hover > .mermaid-scribe-fullscreen-btn,
+.mermaid-scribe-fs-host:focus-within > .mermaid-scribe-fullscreen-btn,
+.mermaid-scribe-fullscreen-btn:focus-visible {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+  pointer-events: auto;
+}
+.mermaid-scribe-fullscreen-btn:hover {
+  background: rgba(34, 34, 42, 0.86);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+}
+.mermaid-scribe-fullscreen-btn:active {
+  transform: scale(0.93);
+}
+.mermaid-scribe-fullscreen-btn svg {
+  width: 16px;
+  height: 16px;
+  display: block;
+}
+@media (hover: none) {
+  .mermaid-scribe-fullscreen-btn {
+    opacity: 1;
+    transform: none;
+    pointer-events: auto;
+  }
+}
+
+/* Leave room for Obsidian's </> edit-block button in Live Preview. */
+.markdown-source-view .cm-embed-block .mermaid-scribe-fullscreen-btn,
+.markdown-source-view .mermaid-scribe-embed .mermaid-scribe-fullscreen-btn {
+  top: var(--size-2-2, 4px);
+  right: var(--size-4-10, 40px);
+}
+
+/* Fullscreen lightbox for rendered diagrams. */
+body.mermaid-scribe-fs-lock {
+  overflow: hidden;
+}
+.mermaid-scribe-fs-lb {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  background: rgba(7, 7, 10, 0.93);
+  -webkit-backdrop-filter: blur(20px) saturate(1.1);
+  backdrop-filter: blur(20px) saturate(1.1);
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity 0.22s ease,
+    visibility 0s linear 0.22s;
+}
+.mermaid-scribe-fs-lb.is-open {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 0.22s ease;
+}
+.mermaid-scribe-fs-lb.is-closing {
+  pointer-events: none;
+}
+.mermaid-scribe-fs-stage {
+  position: absolute;
+  inset: 0;
+}
+.mermaid-scribe-fs-svg {
+  position: absolute;
+  z-index: 1;
+  border: 1px solid var(--background-modifier-border, rgba(128, 128, 128, 0.25));
+  border-radius: 6px;
+  background-color: var(--background-primary, #1e1e1e);
+  box-shadow: 0 40px 120px rgba(0, 0, 0, 0.6);
+  cursor: grab;
+  user-select: none;
+  -webkit-user-drag: none;
+  -webkit-user-select: none;
+  touch-action: none;
+  opacity: 1;
+  transition:
+    left 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    top 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    width 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    height 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.mermaid-scribe-fs-svg.is-light-palette {
+  background-color: #ffffff;
+}
+.mermaid-scribe-fs-svg.is-drag {
+  cursor: grabbing;
+}
+.mermaid-scribe-fs-svg.is-instant {
+  transition: none;
+}
+.mermaid-scribe-fs-svg.is-hidden-state {
+  opacity: 0;
+}
+.mermaid-scribe-fs-svg.is-open-anim {
+  transition:
+    left 360ms cubic-bezier(0.22, 1, 0.36, 1),
+    top 360ms cubic-bezier(0.22, 1, 0.36, 1),
+    width 360ms cubic-bezier(0.22, 1, 0.36, 1),
+    height 360ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 160ms ease;
+}
+.mermaid-scribe-fs-svg.is-close-anim {
+  transition:
+    left 260ms cubic-bezier(0.4, 0, 0.2, 1),
+    top 260ms cubic-bezier(0.4, 0, 0.2, 1),
+    width 260ms cubic-bezier(0.4, 0, 0.2, 1),
+    height 260ms cubic-bezier(0.4, 0, 0.2, 1),
+    opacity 260ms ease;
+}
+.mermaid-scribe-fs-svg.is-resize-anim {
+  transition:
+    left 200ms ease,
+    top 200ms ease,
+    width 200ms ease,
+    height 200ms ease;
+}
+@media (prefers-reduced-motion: reduce) {
+  .mermaid-scribe-fs-lb,
+  .mermaid-scribe-fs-lb.is-open,
+  .mermaid-scribe-fs-svg,
+  .mermaid-scribe-fs-svg.is-open-anim,
+  .mermaid-scribe-fs-svg.is-close-anim,
+  .mermaid-scribe-fs-svg.is-resize-anim {
+    transition: none;
+  }
+}
+.mermaid-scribe-fs-top {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 56px;
+  z-index: 3;
+  padding: 0 18px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  pointer-events: none;
+}
+.mermaid-scribe-fs-title {
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.74);
+  letter-spacing: 0.02em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mermaid-scribe-fs-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  pointer-events: auto;
+}
+.mermaid-scribe-fs-btn {
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 10px;
+  background: rgba(18, 18, 22, 0.62);
+  -webkit-backdrop-filter: blur(12px) saturate(1.3);
+  backdrop-filter: blur(12px) saturate(1.3);
+  color: #fff;
+  cursor: pointer;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+  transition:
+    background 0.15s ease,
+    transform 0.15s ease,
+    box-shadow 0.15s ease;
+}
+.mermaid-scribe-fs-btn:hover {
+  background: rgba(34, 34, 42, 0.86);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+}
+.mermaid-scribe-fs-btn:active {
+  transform: scale(0.94);
+}
+.mermaid-scribe-fs-btn:focus-visible {
+  outline: 2px solid #8b7cf6;
+  outline-offset: 2px;
+}
+.mermaid-scribe-fs-btn svg {
+  width: 18px;
+  height: 18px;
+  display: block;
+}
+.mermaid-scribe-fs-hud {
+  position: absolute;
+  left: 50%;
+  bottom: 18px;
+  transform: translateX(-50%);
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 15px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 999px;
+  background: rgba(18, 18, 22, 0.78);
+  -webkit-backdrop-filter: blur(12px) saturate(1.3);
+  backdrop-filter: blur(12px) saturate(1.3);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.35);
+  color: rgba(255, 255, 255, 0.78);
+  font-size: 12px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.mermaid-scribe-fs-pct {
+  color: #ffffff;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  min-width: 38px;
+  text-align: center;
+}
+.mermaid-scribe-fs-sep {
+  width: 1px;
+  height: 12px;
+  background: rgba(255, 255, 255, 0.22);
+}
+@media (max-width: 640px) {
+  .mermaid-scribe-fs-hud .mermaid-scribe-fs-hint-zoom,
+  .mermaid-scribe-fs-hud .mermaid-scribe-fs-sep {
+    display: none;
+  }
+}

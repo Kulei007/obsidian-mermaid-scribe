@@ -59,6 +59,13 @@ vault.
   the `Insert Mermaid color` command.
 - **Embeds** — `![[diagram.mmd]]` renders in Live Preview and reading view,
   and refreshes automatically when the diagram file changes.
+- **Fullscreen viewer** — hover a rendered Mermaid block in a Markdown note
+  or an `![[diagram.mmd]]` embed to reveal a fullscreen button at the
+  top-right corner. Clicking it opens a dark lightbox with grab-to-pan
+  dragging, pointer-anchored wheel zoom (50%–400%) rendered as a lossless
+  vector SVG at the actual zoomed size (light-palette diagrams get a white
+  background), a reset-view button (also double-click or `0`) and keyboard
+  shortcuts (`+`, `-`, `Esc`).
 - **Localized settings** — the settings UI follows Obsidian's language
   (English and Simplified Chinese).
 - **Commands**
