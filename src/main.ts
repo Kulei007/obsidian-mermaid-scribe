@@ -18,6 +18,7 @@ import {
   findTemplateByHeader,
 } from "./templates";
 import { mdMermaidSupport } from "./editor/md-mermaid";
+import { mdMermaidClipboardNormalization } from "./editor/mermaid-clipboard";
 import { MermaidEditorSuggest } from "./editor/mermaid-editor-suggest";
 import { mdColorKeymap } from "./editor/color-keymap";
 import { mdColorSwatches } from "./editor/color-swatches";
@@ -100,6 +101,7 @@ export default class MermaidScribePlugin extends Plugin {
 
     // Markdown editor enhancements are scoped to ```mermaid fences only.
     this.registerEditorExtension(mdMermaidSupport(() => this.settings));
+    this.registerEditorExtension(mdMermaidClipboardNormalization());
     this.registerEditorExtension(mdBlockEditorUi(this));
     this.registerEditorExtension(mdColorKeymap(this));
     this.registerEditorExtension(mdColorSwatches(this.app));

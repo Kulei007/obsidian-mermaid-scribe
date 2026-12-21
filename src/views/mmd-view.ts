@@ -53,6 +53,7 @@ import {
 import { floatingMenuTypingFilter } from "../editor/frontmatter-menu";
 import { createCodeCompletionKeys } from "../editor/code-completion-keys";
 import { nonTextHighlight } from "../editor/nontext-highlight";
+import { mermaidClipboardNormalization } from "../editor/mermaid-clipboard";
 import {
   findFrontmatterBlock,
   firstHeaderLineAfterFrontmatter,
@@ -427,6 +428,7 @@ export class MmdView extends TextFileView {
           ),
           this.languageCompartment.of(languageSupportFor(this.languageId)),
           syntaxHighlighting(mermaidHighlightStyle),
+          mermaidClipboardNormalization(),
           nonTextHighlight(),
           mmdColorSwatches(this.plugin.app),
           foldByIndent(),
