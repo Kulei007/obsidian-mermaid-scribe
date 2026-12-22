@@ -37,7 +37,7 @@ export function withOpaqueBackground(svgMarkup: string): string {
 export async function svgToPng(
   svg: string,
   scale: number,
-  transparent = true,
+  transparent = false,
 ): Promise<ArrayBuffer> {
   const parsed = new DOMParser().parseFromString(svg, "image/svg+xml");
   const svgEl = parsed.documentElement as unknown as SVGSVGElement;

@@ -8,6 +8,11 @@ const BUTTON_CLASS = "mermaid-scribe-fullscreen-btn";
 
 const ICON_PATHS = {
   expand: ["M15 3h6v6", "M9 21H3v-6", "M21 3l-7 7", "M3 21l7-7"],
+  download: [
+    "M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4",
+    "M7 10l5 5 5-5",
+    "M12 15V3",
+  ],
   reset: [
     "M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8",
     "M3 3v5h5",
@@ -52,6 +57,8 @@ interface ViewerState {
 export interface FullscreenOpenOptions {
   title?: string;
   trigger?: HTMLElement | null;
+  /** Opens the export dialog for the diagram shown in fullscreen. */
+  onDownload?: (sourceSvg: SVGSVGElement) => void;
 }
 
 function clamp(value: number, min: number, max: number): number {
@@ -244,6 +251,15 @@ class DiagramFullscreenViewer {
     });
 
     const actions = top.createDiv({ cls: "mermaid-scribe-fs-actions" });
+    const downloadBtn = options.onDownload
+      ? createIconButton(
+          actions,
+          "mermaid-scribe-fs-btn mermaid-scribe-fs-download",
+          t("toolbar.download"),
+          ICON_PATHS.download,
+          18,
+        )
+      : null;
     const resetBtn = createIconButton(
       actions,
       "mermaid-scribe-fs-btn mermaid-scribe-fs-reset",
@@ -352,6 +368,18 @@ class DiagramFullscreenViewer {
       },
       { signal },
     );
+    const onDownload = options.onDownload;
+    if (downloadBtn && onDownload) {
+      downloadBtn.addEventListener(
+        "click",
+        (event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          onDownload(sourceSvg);
+        },
+        { signal },
+      );
+    }
     overlay.addEventListener(
       "wheel",
       (event) => {
@@ -428,6 +456,13 @@ class DiagramFullscreenViewer {
       "keydown",
       (event) => {
         if (!state.open) return;
+        // A dialog opened from fullscreen (for example the export dialog)
+        // owns the keyboard while it is up. Obsidian's modal scope handles
+        // Escape first (preventDefault + removing the modal), so honor that
+        // as well as any modal still in the DOM.
+        if (event.defaultPrevented || doc.querySelector(".modal-container")) {
+          return;
+        }
         if (event.key === "Escape") {
           event.preventDefault();
           event.stopPropagation();
@@ -661,6 +696,7 @@ export function mountFullscreenButton(
   host: HTMLElement,
   getSvg: () => SVGSVGElement | null,
   title?: string,
+  onDownload?: (sourceSvg: SVGSVGElement) => void,
 ): HTMLButtonElement {
   removeFullscreenButton(host);
   const label = t("fullscreen.open");
@@ -681,7 +717,7 @@ export function mountFullscreenButton(
     event.stopPropagation();
     const svg = getSvg();
     if (svg) {
-      openFullscreenDiagram(svg, { title, trigger: button });
+      openFullscreenDiagram(svg, { title, trigger: button, onDownload });
     }
   });
   return button;

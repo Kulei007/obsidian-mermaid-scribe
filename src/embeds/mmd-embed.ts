@@ -2,6 +2,7 @@ import { MarkdownRenderChild, TFile } from "obsidian";
 import { t } from "../i18n";
 import { renderMermaidInto } from "../rendering/diagram-render";
 import { mountFullscreenButton } from "../rendering/fullscreen";
+import { openFullscreenExport } from "../rendering/fullscreen-export";
 import type MermaidScribePlugin from "../main";
 
 export class MermaidEmbed extends MarkdownRenderChild {
@@ -73,6 +74,7 @@ export class MermaidEmbed extends MarkdownRenderChild {
           this.containerEl,
           () => container.querySelector("svg"),
           this.file.basename,
+          (svg) => openFullscreenExport(this.plugin.app, svg, this.file),
         );
       }
     } catch (error) {

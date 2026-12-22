@@ -132,22 +132,70 @@ const KEYWORD_OPTIONS: Completion[] = KEYWORDS.flatMap((label) => {
   return [template ? snippetCompletionWithIndent(template, base) : base];
 });
 
-export function notePositionItems(): FrontmatterMenuItem[] {
+/**
+ * Diagram type around a CM6 editor position: fence-aware in Markdown notes
+ * and whole-document in `.mmd` views. Returns null while no type header is
+ * in effect above the cursor.
+ */
+export function diagramTypeAroundPos(
+  view: EditorView,
+  pos: number,
+): DiagramType | null {
+  const doc = view.state.doc;
+  const lineIndex = doc.lineAt(pos).number - 1;
+  const fence = getCachedMermaidFences(doc).find(
+    (item) => pos >= item.contentFrom && pos <= item.contentTo,
+  );
+  if (!fence) {
+    return diagramTypeForCompletion(
+      (index) => doc.line(index + 1).text,
+      doc.lines - 1,
+      lineIndex,
+    );
+  }
+  const lines: string[] = [];
+  for (let i = fence.contentStartLine; i <= fence.contentEndLine; i++) {
+    lines.push(stripQuotePrefix(doc.line(i + 1).text, fence.quoteDepth).rest);
+  }
+  return diagramTypeForCompletion(
+    (index) => lines[index] ?? "",
+    lines.length - 1,
+    lineIndex - fence.contentStartLine,
+  );
+}
+
+export function notePositionItems(
+  diagramType: DiagramType | null = null,
+): FrontmatterMenuItem[] {
   const detail = t("completion.notePosition");
+  const multiName = t("completion.noteMultiLine");
+  const single = (label: string, snippet: string): FrontmatterMenuItem => ({
+    label,
+    insert: label,
+    detail,
+    snippet,
+  });
+  const multi = (label: string, snippet: string): FrontmatterMenuItem => ({
+    label,
+    insert: label,
+    name: multiName,
+    detail,
+    snippet,
+  });
+  // State diagrams only support `left of` / `right of`, and both accept a
+  // multi-line body closed by `end note`.
+  if (diagramType === "state") {
+    return [
+      single("right of", "right of ${1:A}: ${2:text}"),
+      multi("right of", "right of ${1:A}\n  ${2:text}\nend note"),
+      single("left of", "left of ${1:A}: ${2:text}"),
+      multi("left of", "left of ${1:A}\n  ${2:text}\nend note"),
+    ];
+  }
   return [
-    { label: "over", insert: "over", detail, snippet: "over ${1:A,B}: ${2:text}" },
-    {
-      label: "right of",
-      insert: "right of",
-      detail,
-      snippet: "right of ${1:A}: ${2:text}",
-    },
-    {
-      label: "left of",
-      insert: "left of",
-      detail,
-      snippet: "left of ${1:A}: ${2:text}",
-    },
+    single("over", "over ${1:A,B}: ${2:text}"),
+    single("right of", "right of ${1:A}: ${2:text}"),
+    single("left of", "left of ${1:A}: ${2:text}"),
   ];
 }
 
@@ -159,10 +207,16 @@ export function insertNoteMenu(view: EditorView, pos: number): void {
     selection: { anchor: pos + text.length },
   });
   view.focus();
-  openFrontmatterMenu(view, pos + text.length, notePositionItems(), {
-    tabApplies: true,
-    filterable: true,
-  });
+  const menuPos = pos + text.length;
+  openFrontmatterMenu(
+    view,
+    menuPos,
+    notePositionItems(diagramTypeAroundPos(view, menuPos)),
+    {
+      tabApplies: true,
+      filterable: true,
+    },
+  );
 }
 
 /** Inserts `rect rgba(` at the cursor and opens the color components menu. */
@@ -195,10 +249,16 @@ function noteOption(): Completion {
         selection: { anchor: from + 5 },
       });
       view.focus();
-      openFrontmatterMenu(view, from + 5, notePositionItems(), {
-        tabApplies: true,
-        filterable: true,
-      });
+      const menuPos = from + 5;
+      openFrontmatterMenu(
+        view,
+        menuPos,
+        notePositionItems(diagramTypeAroundPos(view, menuPos)),
+        {
+          tabApplies: true,
+          filterable: true,
+        },
+      );
     },
   };
 }

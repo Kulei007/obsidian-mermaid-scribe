@@ -1,5 +1,6 @@
 import type MermaidScribePlugin from "../main";
 import { mountFullscreenButton } from "./fullscreen";
+import { openFullscreenExport } from "./fullscreen-export";
 
 interface TrackedDiagram {
   host: HTMLElement;
@@ -45,7 +46,10 @@ function mutationTouchesMermaid(record: MutationRecord): boolean {
   return false;
 }
 
-function syncDocument(watch: DocumentWatch): void {
+function syncDocument(
+  watch: DocumentWatch,
+  download: (svg: SVGSVGElement) => void,
+): void {
   const { doc, entries } = watch;
   for (const [el, entry] of Array.from(entries)) {
     if (
@@ -75,6 +79,7 @@ function syncDocument(watch: DocumentWatch): void {
       host,
       () => el.querySelector("svg"),
       "Mermaid",
+      download,
     );
     entries.set(el, { host, button });
   }
@@ -90,6 +95,14 @@ export function registerRenderedMermaidFullscreen(
   plugin: MermaidScribePlugin,
 ): void {
   const watches = new Map<Document, DocumentWatch>();
+  const download = (svg: SVGSVGElement): void => {
+    openFullscreenExport(
+      plugin.app,
+      svg,
+      plugin.app.workspace.getActiveFile(),
+      "diagram",
+    );
+  };
 
   const watchDocument = (doc: Document | null | undefined): void => {
     if (!doc?.body || watches.has(doc)) return;
@@ -101,7 +114,7 @@ export function registerRenderedMermaidFullscreen(
         watch.scheduled = true;
         queueMicrotask(() => {
           watch.scheduled = false;
-          if (watches.get(doc) === watch) syncDocument(watch);
+          if (watches.get(doc) === watch) syncDocument(watch, download);
         });
       }),
       scheduled: false,
@@ -109,7 +122,7 @@ export function registerRenderedMermaidFullscreen(
     };
     watches.set(doc, watch);
     watch.observer.observe(doc.body, { childList: true, subtree: true });
-    syncDocument(watch);
+    syncDocument(watch, download);
   };
 
   const docs = new Set<Document>();

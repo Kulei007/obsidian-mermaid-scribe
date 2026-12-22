@@ -10,7 +10,7 @@ export interface ExportOptions {
 export class ExportModal extends Modal {
   private format: "svg" | "png" = "png";
   private scale: 1 | 2 | 3 = 2;
-  private transparent = true;
+  private transparent = false;
   private previewBodyEl: HTMLElement | null = null;
   private previewCanvasEl: HTMLElement | null = null;
   private formatButtons: HTMLButtonElement[] = [];
@@ -71,7 +71,7 @@ export class ExportModal extends Modal {
       this.refresh();
     });
 
-    // Transparent background (on by default).
+    // Transparent background (off by default).
     const toggle = new Setting(optionsCol)
       .setName(t("export.transparent"))
       .addToggle((component) =>
@@ -161,6 +161,13 @@ export class ExportModal extends Modal {
     );
     const root = parsed.documentElement;
     if (!root || root.nodeName.toLowerCase() === "parsererror") return;
+
+    // Export-size inline styles (width/height in px, max-width/max-height)
+    // would beat the preview CSS and clip tall diagrams; drop them so the
+    // card's 100% × 100% box fits the viewBox via preserveAspectRatio.
+    for (const property of ["width", "height", "max-width", "max-height"]) {
+      root.style.removeProperty(property);
+    }
 
     // The card CSS sets width/height 100% (plus no max caps); the default
     // preserveAspectRatio="xMidYMid meet" then fits the drawing without

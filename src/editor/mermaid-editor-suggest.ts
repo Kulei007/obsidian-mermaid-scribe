@@ -335,6 +335,11 @@ export class MermaidEditorSuggest extends EditorSuggest<MermaidSuggestion> {
     }
 
     if (value.label === "note") {
+      const diagramType = this.getFenceDiagramType(
+        context.editor,
+        context.file,
+        context.start.line,
+      );
       const text = "note ";
       context.editor.replaceRange(text, context.start, context.end);
       const caret = {
@@ -347,10 +352,15 @@ export class MermaidEditorSuggest extends EditorSuggest<MermaidSuggestion> {
         const line = view.state.doc.line(
           Math.min(caret.line + 1, view.state.doc.lines),
         );
-        openFrontmatterMenu(view, line.from + caret.ch, notePositionItems(), {
-          tabApplies: true,
-          filterable: true,
-        });
+        openFrontmatterMenu(
+          view,
+          line.from + caret.ch,
+          notePositionItems(diagramType),
+          {
+            tabApplies: true,
+            filterable: true,
+          },
+        );
       }
       return;
     }
@@ -382,7 +392,7 @@ export class MermaidEditorSuggest extends EditorSuggest<MermaidSuggestion> {
       );
       context.editor.replaceRange(parsed.text, context.start, context.end);
       const slots = snippetPositions(context.start, parsed);
-      setActiveSnippet(slots);
+      setActiveSnippet(slots, getLastFocusedView());
       if (slots[0]) {
         context.editor.setSelection(
           { line: slots[0].line, ch: slots[0].ch },

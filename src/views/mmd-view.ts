@@ -51,6 +51,7 @@ import {
   createFrontmatterTypingMenu,
 } from "../editor/frontmatter-tab";
 import { floatingMenuTypingFilter } from "../editor/frontmatter-menu";
+import { snippetViewTracker } from "../editor/snippets";
 import { createCodeCompletionKeys } from "../editor/code-completion-keys";
 import { nonTextHighlight } from "../editor/nontext-highlight";
 import { mermaidClipboardNormalization } from "../editor/mermaid-clipboard";
@@ -437,6 +438,7 @@ export class MmdView extends TextFileView {
           createFrontmatterIndentNormalizer(() => true, false),
           createFrontmatterTypingMenu(() => true, false),
           floatingMenuTypingFilter(),
+          snippetViewTracker(),
           createCodeCompletionKeys(this.plugin.app, () => true, false),
           autocompletion({
             override: [

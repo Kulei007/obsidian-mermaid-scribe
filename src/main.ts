@@ -38,6 +38,7 @@ import {
   mountFullscreenButton,
 } from "./rendering/fullscreen";
 import { registerRenderedMermaidFullscreen } from "./rendering/rendered-fullscreen";
+import { openFullscreenExport } from "./rendering/fullscreen-export";
 import {
   canonicalQuotePrefix,
   scanMermaidFences,
@@ -457,6 +458,7 @@ export default class MermaidScribePlugin extends Plugin {
               embed,
               () => container.querySelector("svg"),
               file.basename,
+              (svg) => openFullscreenExport(this.app, svg, file),
             );
           }
         } catch (error) {

@@ -137,61 +137,92 @@ export function snippetPositions(
   });
 }
 
+interface ActiveField {
+  from: number;
+  to: number;
+}
+
 interface ActiveSnippetState {
-  slots: SnippetSlotPos[];
+  view: EditorView;
+  fields: ActiveField[];
   index: number;
 }
 
 let activeSnippet: ActiveSnippetState | null = null;
 
-export function setActiveSnippet(slots: SnippetSlotPos[]): void {
-  activeSnippet = slots.length > 0 ? { slots, index: 0 } : null;
+function clamp(value: number, min: number, max: number): number {
+  return Math.min(Math.max(value, min), max);
+}
+
+function slotToField(view: EditorView, slot: SnippetSlotPos): ActiveField {
+  const doc = view.state.doc;
+  const line = doc.line(clamp(slot.line + 1, 1, doc.lines));
+  const from = line.from + clamp(slot.ch, 0, line.length);
+  const to = clamp(from + slot.length, from, line.to);
+  return { from, to };
+}
+
+/**
+ * Registers the placeholders of a just-applied snippet. Positions are kept as
+ * absolute document offsets and updated on every edit, so Tab navigation keeps
+ * working after the user types inside the current placeholder.
+ */
+export function setActiveSnippet(
+  slots: SnippetSlotPos[],
+  view?: EditorView | null,
+): void {
+  if (slots.length === 0 || !view) {
+    activeSnippet = null;
+    return;
+  }
+  activeSnippet = {
+    view,
+    fields: slots.map((slot) => slotToField(view, slot)),
+    index: 0,
+  };
 }
 
 export function clearActiveSnippet(): void {
   activeSnippet = null;
 }
 
-function slotRange(view: EditorView, slot: SnippetSlotPos) {
-  const line = view.state.doc.line(
-    Math.min(Math.max(slot.line + 1, 1), view.state.doc.lines),
-  );
-  const from = line.from + Math.min(Math.max(slot.ch, 0), line.length);
-  return { from, to: Math.min(from + slot.length, line.to) };
-}
-
 /**
- * Tab / Shift-Tab between the placeholders of the last accepted snippet in a
- * Markdown editor. Returns false (state cleared) when the selection no longer
- * sits on the current placeholder, so normal Tab behavior resumes.
+ * Tab / Shift-Tab between the placeholders of the last accepted snippet.
+ * The selection may be the whole placeholder or a caret / selection inside
+ * it after editing, so typing a value and pressing Tab still moves to the
+ * next placeholder. Returns false (state cleared) when the selection is
+ * outside the current placeholder, so normal Tab behavior resumes.
  */
 export function handleSnippetTab(view: EditorView, shift: boolean): boolean {
   const state = activeSnippet;
   if (!state) return false;
+  if (state.view !== view) {
+    activeSnippet = null;
+    return false;
+  }
 
-  const current = state.slots[state.index];
+  const current = state.fields[state.index];
   if (!current) {
     activeSnippet = null;
     return false;
   }
-  const range = slotRange(view, current);
   const selection = view.state.selection.main;
-  if (selection.from !== range.from || selection.to !== range.to) {
+  if (selection.from < current.from || selection.to > current.to) {
     activeSnippet = null;
     return false;
   }
 
   const next = shift ? state.index - 1 : state.index + 1;
   if (next < 0) return true;
-  if (next >= state.slots.length) {
-    const last = slotRange(view, state.slots[state.slots.length - 1]);
+  if (next >= state.fields.length) {
+    const last = state.fields[state.fields.length - 1];
     activeSnippet = null;
     view.dispatch({ selection: { anchor: last.to }, scrollIntoView: true });
     return true;
   }
 
   state.index = next;
-  const target = slotRange(view, state.slots[next]);
+  const target = state.fields[next];
   view.dispatch({
     selection: { anchor: target.from, head: target.to },
     scrollIntoView: true,
@@ -216,13 +247,16 @@ export function applySnippetInView(
   });
   view.focus();
 
-  activeSnippet = slots.length > 0 ? { slots, index: 0 } : null;
   if (slots.length > 0) {
-    const target = slotRange(view, slots[0]);
+    const fields = slots.map((slot) => slotToField(view, slot));
+    activeSnippet = { view, fields, index: 0 };
+    const target = fields[0];
     view.dispatch({
       selection: { anchor: target.from, head: target.to },
       scrollIntoView: true,
     });
+  } else {
+    activeSnippet = null;
   }
 }
 
@@ -247,11 +281,33 @@ export function snippetViewTracker(): Extension {
         if (update.view.hasFocus) {
           lastFocusedView = update.view;
         }
+        // Keep placeholder ranges in sync with edits (typing inside a field,
+        // deletions, newlines) so Tab navigation follows the edited text.
+        if (
+          activeSnippet &&
+          activeSnippet.view === update.view &&
+          update.docChanged
+        ) {
+          let fields = activeSnippet.fields;
+          for (const tr of update.transactions) {
+            if (!tr.docChanged) continue;
+            const changes = tr.changes;
+            fields = fields.map((field) => {
+              const from = changes.mapPos(field.from, -1);
+              const to = changes.mapPos(field.to, 1);
+              return { from: Math.min(from, to), to: Math.max(from, to) };
+            });
+          }
+          activeSnippet.fields = fields;
+        }
       }
 
       destroy() {
         if (lastFocusedView === this.trackedView) {
           lastFocusedView = null;
+        }
+        if (activeSnippet && activeSnippet.view === this.trackedView) {
+          activeSnippet = null;
         }
       }
     },

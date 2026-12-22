@@ -1049,7 +1049,10 @@ body.mermaid-scribe-align-right div.mermaid {
 .mermaid-scribe-fs-host {
   position: relative;
 }
-.mermaid-scribe-fullscreen-btn {
+/* Higher specificity than Obsidian's `button:not(.clickable-icon)` base and
+   hover rules so the light button look (and icon color) stays intact. The
+   dark glass buttons live in .mermaid-scribe-fs-actions (fullscreen HUD). */
+.mermaid-scribe-fs-host > button.mermaid-scribe-fullscreen-btn {
   position: absolute;
   top: 8px;
   right: 8px;
@@ -1059,14 +1062,13 @@ body.mermaid-scribe-align-right div.mermaid {
   padding: 0;
   display: grid;
   place-items: center;
-  border: 1px solid rgba(255, 255, 255, 0.18);
+  border: 1px solid var(--background-modifier-border);
   border-radius: 10px;
-  background: rgba(18, 18, 22, 0.62);
-  -webkit-backdrop-filter: blur(12px) saturate(1.3);
-  backdrop-filter: blur(12px) saturate(1.3);
-  color: #fff;
+  background: var(--interactive-normal);
+  background-color: var(--interactive-normal);
+  color: var(--text-color);
   cursor: pointer;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+  box-shadow: var(--input-shadow);
   opacity: 0;
   transform: translateY(-6px) scale(0.94);
   pointer-events: none;
@@ -1076,27 +1078,29 @@ body.mermaid-scribe-align-right div.mermaid {
     background 0.15s ease,
     box-shadow 0.15s ease;
 }
-.mermaid-scribe-fs-host:hover > .mermaid-scribe-fullscreen-btn,
-.mermaid-scribe-fs-host:focus-within > .mermaid-scribe-fullscreen-btn,
-.mermaid-scribe-fullscreen-btn:focus-visible {
+.mermaid-scribe-fs-host:hover > button.mermaid-scribe-fullscreen-btn,
+.mermaid-scribe-fs-host:focus-within > button.mermaid-scribe-fullscreen-btn,
+button.mermaid-scribe-fullscreen-btn:focus-visible {
   opacity: 1;
   transform: translateY(0) scale(1);
   pointer-events: auto;
 }
-.mermaid-scribe-fullscreen-btn:hover {
-  background: rgba(34, 34, 42, 0.86);
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+.mermaid-scribe-fs-host > button.mermaid-scribe-fullscreen-btn:hover {
+  background: var(--interactive-hover);
+  background-color: var(--interactive-hover);
+  color: var(--text-color);
+  box-shadow: var(--input-shadow-hover);
 }
-.mermaid-scribe-fullscreen-btn:active {
+.mermaid-scribe-fs-host > button.mermaid-scribe-fullscreen-btn:active {
   transform: scale(0.93);
 }
-.mermaid-scribe-fullscreen-btn svg {
+.mermaid-scribe-fs-host > button.mermaid-scribe-fullscreen-btn svg {
   width: 16px;
   height: 16px;
   display: block;
 }
 @media (hover: none) {
-  .mermaid-scribe-fullscreen-btn {
+  .mermaid-scribe-fs-host > button.mermaid-scribe-fullscreen-btn {
     opacity: 1;
     transform: none;
     pointer-events: auto;
@@ -1104,8 +1108,8 @@ body.mermaid-scribe-align-right div.mermaid {
 }
 
 /* Leave room for Obsidian's </> edit-block button in Live Preview. */
-.markdown-source-view .cm-embed-block .mermaid-scribe-fullscreen-btn,
-.markdown-source-view .mermaid-scribe-embed .mermaid-scribe-fullscreen-btn {
+.markdown-source-view .cm-embed-block button.mermaid-scribe-fullscreen-btn,
+.markdown-source-view .mermaid-scribe-embed button.mermaid-scribe-fullscreen-btn {
   top: var(--size-2-2, 4px);
   right: var(--size-4-10, 40px);
 }
@@ -1113,6 +1117,13 @@ body.mermaid-scribe-align-right div.mermaid {
 /* Fullscreen lightbox for rendered diagrams. */
 body.mermaid-scribe-fs-lock {
   overflow: hidden;
+}
+/* Keep dialogs opened from fullscreen (e.g. export) and notices above it. */
+body.mermaid-scribe-fs-lock .modal-container {
+  z-index: 10000;
+}
+body.mermaid-scribe-fs-lock .notice-container {
+  z-index: 10001;
 }
 .mermaid-scribe-fs-lb {
   position: fixed;
@@ -1231,7 +1242,7 @@ body.mermaid-scribe-fs-lock {
   gap: 8px;
   pointer-events: auto;
 }
-.mermaid-scribe-fs-btn {
+.mermaid-scribe-fs-actions button.mermaid-scribe-fs-btn {
   width: 38px;
   height: 38px;
   padding: 0;
@@ -1240,6 +1251,7 @@ body.mermaid-scribe-fs-lock {
   border: 1px solid rgba(255, 255, 255, 0.18);
   border-radius: 10px;
   background: rgba(18, 18, 22, 0.62);
+  background-color: rgba(18, 18, 22, 0.62);
   -webkit-backdrop-filter: blur(12px) saturate(1.3);
   backdrop-filter: blur(12px) saturate(1.3);
   color: #fff;
@@ -1250,18 +1262,21 @@ body.mermaid-scribe-fs-lock {
     transform 0.15s ease,
     box-shadow 0.15s ease;
 }
-.mermaid-scribe-fs-btn:hover {
+.mermaid-scribe-fs-actions button.mermaid-scribe-fs-btn:hover {
   background: rgba(34, 34, 42, 0.86);
+  background-color: rgba(34, 34, 42, 0.86);
+  color: #fff;
   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
 }
-.mermaid-scribe-fs-btn:active {
+.mermaid-scribe-fs-actions button.mermaid-scribe-fs-btn:active {
   transform: scale(0.94);
 }
-.mermaid-scribe-fs-btn:focus-visible {
+.mermaid-scribe-fs-actions button.mermaid-scribe-fs-btn:focus-visible {
   outline: 2px solid #8b7cf6;
   outline-offset: 2px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
 }
-.mermaid-scribe-fs-btn svg {
+.mermaid-scribe-fs-actions button.mermaid-scribe-fs-btn svg {
   width: 18px;
   height: 18px;
   display: block;

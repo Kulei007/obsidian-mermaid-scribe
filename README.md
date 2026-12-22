@@ -24,7 +24,8 @@ vault.
   `Space` or `:` inside mermaid code (notes or `.mmd`) to open completion.
   Every completion window — typing, key-triggered and the config block — uses
   the same single-row popup: inserted text on the left, friendly name
-  right-aligned, item type at the far right.
+  right-aligned, item type at the far right. In state diagrams the `note`
+  placement menu also offers multi-line notes closed with `end note`.
 - **Config frontmatter** — mermaid `--- ... ---` YAML blocks (`title`,
   `config.theme`, …) are highlighted; diagram-type detection and the
   "change type" command skip the block (switching types keeps it). Typing
@@ -64,8 +65,9 @@ vault.
   top-right corner. Clicking it opens a dark lightbox with grab-to-pan
   dragging, pointer-anchored wheel zoom (50%–400%) rendered as a lossless
   vector SVG at the actual zoomed size (light-palette diagrams get a white
-  background), a reset-view button (also double-click or `0`) and keyboard
-  shortcuts (`+`, `-`, `Esc`).
+  background), a download button (SVG / PNG through the export dialog), a
+  reset-view button (also double-click or `0`) and keyboard shortcuts (`+`,
+  `-`, `Esc`).
 - **Localized settings** — the settings UI follows Obsidian's language
   (English and Simplified Chinese).
 - **Commands**
