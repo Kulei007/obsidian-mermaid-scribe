@@ -12,6 +12,7 @@ export interface MermaidScribeSettings {
   mdCompletionEnabled: boolean;
   diagramThemeSource: "obsidian" | "frontmatter";
   diagramAlignment: "left" | "center" | "right";
+  mmdSplitRatio: number;
 }
 
 export const DEFAULT_SETTINGS: MermaidScribeSettings = {
@@ -22,6 +23,7 @@ export const DEFAULT_SETTINGS: MermaidScribeSettings = {
   mdCompletionEnabled: true,
   diagramThemeSource: "obsidian",
   diagramAlignment: "left",
+  mmdSplitRatio: 0.5,
 };
 
 export class MermaidScribeSettingTab extends PluginSettingTab {

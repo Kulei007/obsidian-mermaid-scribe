@@ -21,6 +21,9 @@ const EN = {
   "toolbar.modeCode": "Code",
   "toolbar.modeSplit": "Split",
   "toolbar.modePreview": "Preview",
+  "split.resize": "Resize code and preview panes",
+  "split.resetHint":
+    "Drag to resize panes; double-click to reset to 1:1",
   "editor.wrapLines": "Wrap lines",
   "editor.noWrapLines": "No wrap",
 
@@ -167,6 +170,8 @@ const ZH_CN: Record<MessageKey, string> = {
   "toolbar.modeCode": "代码",
   "toolbar.modeSplit": "分屏",
   "toolbar.modePreview": "预览",
+  "split.resize": "调整代码与预览分屏大小",
+  "split.resetHint": "拖动调整分屏大小；双击恢复 1:1",
   "editor.wrapLines": "换行显示",
   "editor.noWrapLines": "不换行",
 

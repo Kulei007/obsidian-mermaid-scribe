@@ -94,6 +94,8 @@
 }
 
 .mermaid-scribe-split {
+  --mermaid-scribe-split-ratio: 50%;
+  position: relative;
   display: flex;
   flex: 1;
   min-height: 0;
@@ -101,7 +103,7 @@
 
 .mermaid-scribe-editor {
   position: relative;
-  flex: 0 0 50%;
+  flex: 0 0 var(--mermaid-scribe-split-ratio);
   min-width: 0;
   overflow: hidden;
   border-right: 1px solid var(--background-modifier-border);
@@ -109,6 +111,58 @@
     flex-basis 0.45s cubic-bezier(0.65, 0, 0.35, 1),
     opacity 0.3s ease,
     border-color 0.3s ease;
+}
+
+.mermaid-scribe-split-divider {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: var(--mermaid-scribe-split-ratio);
+  z-index: 6;
+  display: none;
+  width: 13px;
+  transform: translateX(-50%);
+  cursor: col-resize;
+  touch-action: none;
+  outline: none;
+  transition: background-color 0.15s ease;
+}
+
+.mermaid-scribe-split[data-mode="split"] .mermaid-scribe-split-divider {
+  display: block;
+}
+
+.mermaid-scribe-split-divider::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 3px;
+  height: 28px;
+  border-radius: 999px;
+  background: var(--background-modifier-border);
+  transform: translate(-50%, -50%);
+  transition: background-color 0.15s ease;
+}
+
+.mermaid-scribe-split-divider:hover,
+.mermaid-scribe-split.is-resizing .mermaid-scribe-split-divider {
+  background-color: var(--background-modifier-hover);
+}
+
+.mermaid-scribe-split-divider:hover::after,
+.mermaid-scribe-split.is-resizing .mermaid-scribe-split-divider::after {
+  background: var(--interactive-accent);
+}
+
+.mermaid-scribe-split.is-resizing {
+  cursor: col-resize;
+  user-select: none;
+}
+
+.mermaid-scribe-split.is-resizing .mermaid-scribe-editor,
+.mermaid-scribe-split.is-resizing .mermaid-scribe-preview {
+  transition: none;
 }
 
 .mermaid-scribe-editor .cm-editor {
@@ -346,7 +400,7 @@
 
 .mermaid-scribe-preview {
   position: relative;
-  flex: 0 0 50%;
+  flex: 0 0 calc(100% - var(--mermaid-scribe-split-ratio));
   min-width: 0;
   overflow: hidden;
   display: flex;
@@ -1040,6 +1094,14 @@ body.mermaid-scribe-align-right div.mermaid {
     flex: 1 1 50%;
     border-right: none;
     border-bottom: 1px solid var(--background-modifier-border);
+  }
+
+  .mermaid-scribe-preview {
+    flex: 0 0 50%;
+  }
+
+  .mermaid-scribe-split[data-mode="split"] .mermaid-scribe-split-divider {
+    display: none;
   }
 
 }

@@ -14,6 +14,8 @@ vault.
 
 - **Split editor for `.mmd` / `.mermaid` files** — CodeMirror 6 editor with line
   numbers, folding, undo history and a live preview (250 ms debounce by default).
+  Drag the divider between editor and preview with a mouse or touch to resize;
+  double-click it to restore the 50/50 split. The ratio is remembered in the vault.
 - **Diagram type toolbar** — switch the diagram type from the toolbar; the whole
   document is replaced with the new template after a confirmation dialog.
 - **Syntax highlighting in Markdown** — `` ```mermaid `` fences are highlighted

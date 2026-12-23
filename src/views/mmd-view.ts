@@ -75,6 +75,10 @@ export const VIEW_TYPE_MMD = "mermaid-scribe-mmd-view";
 
 type ViewMode = "code" | "split" | "preview";
 
+const DEFAULT_SPLIT_RATIO = 0.5;
+const MIN_SPLIT_RATIO = 0.2;
+const MAX_SPLIT_RATIO = 0.8;
+
 type MermaidLanguageId =
   | "mermaid"
   | "flowchart"
@@ -234,6 +238,11 @@ export class MmdView extends TextFileView {
   private diagramSvgEl: SVGSVGElement | null = null;
   private selectEl: HTMLSelectElement | null = null;
   private splitEl: HTMLElement | null = null;
+  private splitDividerEl: HTMLElement | null = null;
+  private splitRatio = DEFAULT_SPLIT_RATIO;
+  private resizePointerId: number | null = null;
+  private resizeStartX = 0;
+  private resizeStartRatio = DEFAULT_SPLIT_RATIO;
   private segEl: HTMLElement | null = null;
   private modeButtons: Array<{ mode: ViewMode; el: HTMLButtonElement }> = [];
   private viewMode: ViewMode = "split";
@@ -290,6 +299,21 @@ export class MmdView extends TextFileView {
     });
     this.splitEl = split;
     const editorEl = split.createDiv({ cls: "mermaid-scribe-editor" });
+
+    const divider = split.createDiv({
+      cls: "mermaid-scribe-split-divider",
+      attr: {
+        role: "separator",
+        "aria-orientation": "vertical",
+        "aria-label": t("split.resize"),
+        "aria-valuemin": String(Math.round(MIN_SPLIT_RATIO * 100)),
+        "aria-valuemax": String(Math.round(MAX_SPLIT_RATIO * 100)),
+        title: t("split.resetHint"),
+      },
+    });
+    this.splitDividerEl = divider;
+    this.registerSplitResize(divider);
+    this.applySplitRatio(this.plugin.settings.mmdSplitRatio);
 
     const wrapButton = editorEl.createEl("button", {
       cls: "mermaid-scribe-editor-wrap",
@@ -535,6 +559,8 @@ export class MmdView extends TextFileView {
     this.zoomLabelEl = null;
     this.selectEl = null;
     this.splitEl = null;
+    this.splitDividerEl = null;
+    this.resizePointerId = null;
     this.segEl = null;
     this.modeButtons = [];
     this.wrapButtonEl = null;
@@ -859,6 +885,76 @@ export class MmdView extends TextFileView {
       }
       this.editorView?.requestMeasure();
     }, 480);
+  }
+
+  private clampSplitRatio(ratio: number): number {
+    if (!Number.isFinite(ratio)) return DEFAULT_SPLIT_RATIO;
+    return Math.min(MAX_SPLIT_RATIO, Math.max(MIN_SPLIT_RATIO, ratio));
+  }
+
+  private applySplitRatio(ratio: number): void {
+    this.splitRatio = this.clampSplitRatio(ratio);
+    const percent = this.splitRatio * 100;
+    this.splitEl?.style.setProperty(
+      "--mermaid-scribe-split-ratio",
+      `${percent}%`,
+    );
+    this.splitDividerEl?.setAttribute(
+      "aria-valuenow",
+      String(Math.round(percent)),
+    );
+  }
+
+  private persistSplitRatio(): void {
+    if (this.plugin.settings.mmdSplitRatio === this.splitRatio) return;
+    this.plugin.settings.mmdSplitRatio = this.splitRatio;
+    void this.plugin.saveSettings();
+  }
+
+  /** Pointer drag and double-click reset for the code / preview boundary. */
+  private registerSplitResize(divider: HTMLElement): void {
+    divider.addEventListener("pointerdown", (event) => {
+      const split = this.splitEl;
+      if (event.button !== 0 || this.viewMode !== "split" || !split) return;
+      event.preventDefault();
+      this.resizePointerId = event.pointerId;
+      this.resizeStartX = event.clientX;
+      this.resizeStartRatio = this.splitRatio;
+      split.addClass("is-resizing");
+      divider.addClass("is-dragging");
+      divider.setPointerCapture(event.pointerId);
+    });
+
+    divider.addEventListener("pointermove", (event) => {
+      const split = this.splitEl;
+      if (this.resizePointerId !== event.pointerId || !split) return;
+      const width = split.getBoundingClientRect().width;
+      if (!width) return;
+      this.applySplitRatio(
+        this.resizeStartRatio + (event.clientX - this.resizeStartX) / width,
+      );
+    });
+
+    const finishResize = (event: PointerEvent) => {
+      if (this.resizePointerId !== event.pointerId) return;
+      this.resizePointerId = null;
+      this.splitEl?.removeClass("is-resizing");
+      divider.removeClass("is-dragging");
+      if (divider.hasPointerCapture(event.pointerId)) {
+        divider.releasePointerCapture(event.pointerId);
+      }
+      this.persistSplitRatio();
+    };
+    divider.addEventListener("pointerup", finishResize);
+    divider.addEventListener("pointercancel", finishResize);
+    divider.addEventListener("lostpointercapture", finishResize);
+
+    divider.addEventListener("dblclick", (event) => {
+      if (event.button !== 0 || this.viewMode !== "split") return;
+      event.preventDefault();
+      this.applySplitRatio(DEFAULT_SPLIT_RATIO);
+      this.persistSplitRatio();
+    });
   }
 
   private toggleWrap(): void {
