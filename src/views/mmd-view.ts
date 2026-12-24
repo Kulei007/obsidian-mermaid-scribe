@@ -54,6 +54,7 @@ import { floatingMenuTypingFilter } from "../editor/frontmatter-menu";
 import { snippetViewTracker } from "../editor/snippets";
 import { createCodeCompletionKeys } from "../editor/code-completion-keys";
 import { nonTextHighlight } from "../editor/nontext-highlight";
+import { stateDiagramHighlighting } from "../editor/state-diagram-highlight";
 import { mermaidClipboardNormalization } from "../editor/mermaid-clipboard";
 import {
   findFrontmatterBlock,
@@ -455,6 +456,7 @@ export class MmdView extends TextFileView {
           syntaxHighlighting(mermaidHighlightStyle),
           mermaidClipboardNormalization(),
           nonTextHighlight(),
+          stateDiagramHighlighting(),
           mmdColorSwatches(this.plugin.app),
           foldByIndent(),
           frontmatterHighlighting(),

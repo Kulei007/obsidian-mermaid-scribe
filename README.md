@@ -18,8 +18,11 @@ vault.
   double-click it to restore the 50/50 split. The ratio is remembered in the vault.
 - **Diagram type toolbar** — switch the diagram type from the toolbar; the whole
   document is replaced with the new template after a confirmation dialog.
-- **Syntax highlighting in Markdown** — `` ```mermaid `` fences are highlighted
-  inside regular notes (comments, strings, arrows, keywords).
+- **Syntax highlighting** — `` ```mermaid `` fences in notes and `.mmd` editors
+  highlight comments, strings, arrows, keywords and more. State diagrams
+  (`stateDiagram` / `stateDiagram-v2`) highlight keywords, pseudo-states,
+  arrows and colons, state labels, comments and numbers in both `.mmd` files
+  and Markdown fences, including diagrams with a YAML frontmatter block.
 - **Completion and hover** — diagram templates, keywords and arrows plus symbols
   parsed from the current diagram (nodes, participants, classes, entities,
   states); hover a symbol to see where it is defined. Press `Tab`, `Enter`,

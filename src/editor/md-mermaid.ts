@@ -13,6 +13,11 @@ import {
 import { mermaidFenceLinter } from "./mermaid-diagnostics";
 import { specialTextMatches } from "./nontext-highlight";
 import { findFrontmatterBlock } from "../analysis/frontmatter";
+import { findDiagramHeader } from "../analysis/diagram-type";
+import {
+  stateDiagramTokenClass,
+  tokenizeStateDiagramLine,
+} from "./state-diagram-highlight";
 import type { MermaidScribeSettings } from "../settings";
 
 const TOKEN_RE =
@@ -29,6 +34,15 @@ function buildDecorations(view: EditorView): DecorationSet {
     const contentFirstLine = fence.contentStartLine + 1; // 1-based
     const contentLastLine = fence.contentEndLine + 1;
     const contentCount = contentLastLine - contentFirstLine + 1;
+    const isStateDiagram =
+      findDiagramHeader(
+        (index) =>
+          stripQuotePrefix(
+            doc.line(contentFirstLine + index).text,
+            fence.quoteDepth,
+          ).rest,
+        contentCount - 1,
+      )?.type === "state";
 
     const frontmatter = findFrontmatterBlock(
       (index) =>
@@ -86,20 +100,36 @@ function buildDecorations(view: EditorView): DecorationSet {
           }
         }
 
-        for (const match of rest.matchAll(TOKEN_RE)) {
-          if (match.index === undefined) continue;
+        if (isStateDiagram) {
+          for (const token of tokenizeStateDiagramLine(rest)) {
+            ranges.push({
+              from: base + token.index,
+              to: base + token.index + token.length,
+              deco: Decoration.mark({
+                class: stateDiagramTokenClass(token.kind),
+              }),
+            });
+          }
+        } else {
+          for (const match of rest.matchAll(TOKEN_RE)) {
+            if (match.index === undefined) continue;
 
-          const from = base + match.index;
-          const to = from + match[0].length;
+            const from = base + match.index;
+            const to = from + match[0].length;
 
-          let className = "";
-          if (match[1]) className = "mm-comment";
-          else if (match[2]) className = "mm-string";
-          else if (match[3]) className = "mm-arrow";
-          else if (match[4]) className = "mm-keyword";
+            let className = "";
+            if (match[1]) className = "mm-comment";
+            else if (match[2]) className = "mm-string";
+            else if (match[3]) className = "mm-arrow";
+            else if (match[4]) className = "mm-keyword";
 
-          if (className) {
-            ranges.push({ from, to, deco: Decoration.mark({ class: className }) });
+            if (className) {
+              ranges.push({
+                from,
+                to,
+                deco: Decoration.mark({ class: className }),
+              });
+            }
           }
         }
 

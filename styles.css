@@ -1058,6 +1058,10 @@ body.mermaid-scribe-align-right div.mermaid {
   color: var(--text-warning);
 }
 
+.mm-number {
+  color: var(--text-warning);
+}
+
 .mm-string {
   color: var(--text-success);
 }
