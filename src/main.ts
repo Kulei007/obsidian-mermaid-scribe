@@ -11,6 +11,7 @@ import {
 import { MmdView, VIEW_TYPE_MMD } from "./views/mmd-view";
 import { DiagramTypeModal } from "./modals/diagram-type-modal";
 import { ColorPickerModal } from "./modals/color-picker-modal";
+import { WhatsNewModal } from "./modals/whats-new-modal";
 import {
   buildMermaidBlock,
   DiagramTemplate,
@@ -56,6 +57,13 @@ import {
 import { t } from "./i18n";
 import { detectColorFormat, formatColor } from "./colors";
 import { MermaidEmbed } from "./embeds/mmd-embed";
+import {
+  compareVersions,
+  ReleaseNotesQuery,
+  UPDATE_NOTICE_DELAY_MS,
+} from "./release-notes";
+import { UpdateNotesService } from "./update-notes-service";
+import { showUpdateNotice } from "./update-notice";
 
 const MMD_EXTENSIONS = ["mmd", "mermaid"];
 
@@ -89,12 +97,15 @@ export default class MermaidScribePlugin extends Plugin {
   mdBlockMode: "code" | "preview" = "code";
   private extensionsRegistered = false;
   private embedRegistry: EmbedRegistryLike | null = null;
+  private readonly updateNotes = new UpdateNotesService();
+  private unloading = false;
 
   get isTakingOverMmdExtensions(): boolean {
     return this.extensionsRegistered;
   }
 
   async onload(): Promise<void> {
+    this.unloading = false;
     await this.loadSettings();
     this.applyAlignmentToOpenContent();
 
@@ -184,6 +195,8 @@ export default class MermaidScribePlugin extends Plugin {
         );
       }),
     );
+
+    this.scheduleUpdateNoticeCheck();
   }
 
   private resolveMenuFolder(file: TAbstractFile): string | null {
@@ -194,6 +207,7 @@ export default class MermaidScribePlugin extends Plugin {
   }
 
   onunload(): void {
+    this.unloading = true;
     closeFullscreenDiagram();
     this.clearAlignmentClasses();
     if (this.embedRegistry) {
@@ -218,10 +232,73 @@ export default class MermaidScribePlugin extends Plugin {
     if (!["left", "center", "right"].includes(this.settings.diagramAlignment)) {
       this.settings.diagramAlignment = "left";
     }
+    if (typeof this.settings.lastSeenVersion !== "string") {
+      this.settings.lastSeenVersion = "";
+    }
   }
 
   async saveSettings(): Promise<void> {
     await this.saveData(this.settings);
+  }
+
+  /** Opens release notes loaded from GitHub only when the user asks for them. */
+  openWhatsNew(query: ReleaseNotesQuery): void {
+    new WhatsNewModal(
+      this.app,
+      this.updateNotes,
+      query,
+      this.manifest.version,
+    ).open();
+  }
+
+  openRecentReleaseNotes(): void {
+    this.openWhatsNew({ kind: "recent" });
+  }
+
+  private scheduleUpdateNoticeCheck(): void {
+    this.app.workspace.onLayoutReady(() => {
+      if (this.unloading) return;
+      const timer = window.setTimeout(() => {
+        if (!this.unloading) void this.checkForUpdateNotice();
+      }, UPDATE_NOTICE_DELAY_MS);
+      this.register(() => window.clearTimeout(timer));
+    });
+  }
+
+  private async checkForUpdateNotice(): Promise<void> {
+    const currentVersion = this.manifest.version;
+    const previousVersion = this.settings.lastSeenVersion;
+    if (!previousVersion) {
+      await this.rememberCurrentVersion(currentVersion);
+      return;
+    }
+
+    const comparison = compareVersions(currentVersion, previousVersion);
+    if (comparison === null || comparison <= 0) {
+      if (previousVersion !== currentVersion) {
+        await this.rememberCurrentVersion(currentVersion);
+      }
+      return;
+    }
+
+    await this.rememberCurrentVersion(currentVersion);
+    if (this.unloading) return;
+    showUpdateNotice(this, currentVersion, () => {
+      this.openWhatsNew({
+        kind: "updated",
+        fromVersion: previousVersion,
+        throughVersion: currentVersion,
+      });
+    });
+  }
+
+  private async rememberCurrentVersion(version: string): Promise<void> {
+    this.settings.lastSeenVersion = version;
+    try {
+      await this.saveSettings();
+    } catch (error) {
+      console.error("Mermaid Scribe: failed to save last seen version", error);
+    }
   }
 
   /** Re-renders open `.mmd` previews (e.g. after theme source changes). */

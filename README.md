@@ -73,6 +73,12 @@ vault.
   background), a download button (SVG / PNG through the export dialog), a
   reset-view button (also double-click or `0`) and keyboard shortcuts (`+`,
   `-`, `Esc`).
+- **Release notes** — after the plugin updates and a new version loads, a
+  one-time notice offers to show what changed. Clicking **View what's new**
+  fetches public release notes from GitHub only at that moment. The
+  **About** section in Settings offers the same view at any time,
+  with up to the 5 most recent stable releases shown in Chinese or English.
+  Fresh installs do not show an automatic update notice.
 - **Localized settings** — the settings UI follows Obsidian's language
   (English and Simplified Chinese).
 - **Commands**
@@ -111,9 +117,12 @@ Add `Kulei007/obsidian-mermaid-scribe` in [BRAT](https://github.com/TfTHacker/ob
 | Highlight mermaid blocks in Markdown | On | Toggles fence highlighting in notes. |
 | Complete mermaid blocks in Markdown | On | Toggles fence completion in notes. |
 | Syntax diagnostics | — | Shows whether Obsidian's bundled Mermaid parser is available. |
+| What's new | — | A button under **About**; on click, fetches notes for up to the 5 most recent stable releases from GitHub |
 
 The settings UI follows Obsidian's interface language (English or Simplified
 Chinese) and switches automatically with the app language.
+**What's new** is read-only: it never checks for or installs plugin updates and
+only goes online when the button is clicked.
 
 ## Coexistence with other Mermaid plugins
 
@@ -141,9 +150,29 @@ Only one plugin should own the `.mmd` / `.mermaid` extensions at a time.
   theme, and Obsidian's internal embed registration for `![[diagram.mmd]]`.
   All usages are feature-detected and degrade gracefully: embeds fall back to
   a reading-view post processor, and diagnostics, export and theme source
-  fall back to Obsidian's rendering. No data leaves your vault.
+  fall back to Obsidian's rendering. Apart from the on-demand release-notes
+  request described under **Network & privacy**, no data leaves your vault.
 - Desktop only: the plugin sets `isDesktopOnly` because these platform hooks
   have not been verified on mobile.
+
+## Network & privacy
+
+- The plugin does not poll in the background or check versions automatically.
+  Only when the user clicks **View what's new** does it use Obsidian's
+  `requestUrl` to fetch the public
+  `api.github.com/repos/Kulei007/obsidian-mermaid-scribe/releases` endpoint.
+- The request only reads this plugin's public release titles, bodies and
+  links. It does not send notes, vault contents, settings or user identifiers,
+  and does not need a GitHub token.
+- Fetched notes are used only to render the dialog. Successful responses are
+  cached briefly in memory (about 5 minutes); notes are never written to
+  `data.json` or the vault. Only a last-seen version marker for the one-time
+  update notice is stored in the plugin data file, which also holds the
+  plugin's settings.
+- Failed, timed-out or malformed responses show a fallback message with a link
+  to GitHub.
+- The plugin's own updates remain managed by Obsidian or BRAT. This feature
+  only displays release notes.
 
 ## Development
 

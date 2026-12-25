@@ -13,6 +13,7 @@ export interface MermaidScribeSettings {
   diagramThemeSource: "obsidian" | "frontmatter";
   diagramAlignment: "left" | "center" | "right";
   mmdSplitRatio: number;
+  lastSeenVersion: string;
 }
 
 export const DEFAULT_SETTINGS: MermaidScribeSettings = {
@@ -24,6 +25,7 @@ export const DEFAULT_SETTINGS: MermaidScribeSettings = {
   diagramThemeSource: "obsidian",
   diagramAlignment: "left",
   mmdSplitRatio: 0.5,
+  lastSeenVersion: "",
 };
 
 export class MermaidScribeSettingTab extends PluginSettingTab {
@@ -157,6 +159,33 @@ export class MermaidScribeSettingTab extends PluginSettingTab {
                   .setButtonText(t("settings.reload.button"))
                   .setCta()
                   .onClick(() => void this.plugin.reloadPlugin()),
+              );
+            },
+          },
+        ],
+      },
+      {
+        type: "group",
+        heading: t("settings.group.updates"),
+        items: [
+          {
+            name: t("settings.version.name"),
+            render: (setting) => {
+              setting.settingEl.addClass("mermaid-scribe-version-setting");
+              setting.controlEl.createSpan({
+                cls: "mermaid-scribe-version-value",
+                text: this.plugin.manifest.version,
+              });
+            },
+          },
+          {
+            name: t("settings.updates.name"),
+            desc: t("settings.updates.desc"),
+            render: (setting) => {
+              setting.addButton((button) =>
+                button
+                  .setButtonText(t("settings.updates.button"))
+                  .onClick(() => this.plugin.openRecentReleaseNotes()),
               );
             },
           },

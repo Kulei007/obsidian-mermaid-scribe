@@ -21,6 +21,10 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          # Full history/tags keep the annotated tag message available for
+          # the release body below.
+          fetch-depth: 0
 
       - name: Setup Node
         uses: actions/setup-node@v4
@@ -33,6 +37,14 @@ jobs:
 
       - name: Verify version sync
         run: node scripts/verify-version.mjs "$GITHUB_REF_NAME"
+
+      - name: Extract release notes from annotated tag
+        run: |
+          git for-each-ref --format='%(contents)' "refs/tags/${GITHUB_REF_NAME}" > release-notes.md
+          if ! grep -q '[^[:space:]]' release-notes.md; then
+            echo "::error::Annotated tag ${GITHUB_REF_NAME} has no release notes body."
+            exit 1
+          fi
 
       # Mirrors the community plugin scanner so review findings fail the
       # release build instead of surfacing after publishing.
@@ -62,5 +74,5 @@ jobs:
             main.js
             manifest.json
             styles.css
+          body_path: release-notes.md
           prerelease: true
-          generate_release_notes: true

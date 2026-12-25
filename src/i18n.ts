@@ -39,6 +39,21 @@ const EN = {
     "Could not reload automatically. Reload it from Settings → Community plugins.",
   "notice.headerInserted":
     "First line is not a recognized header; inserting a new header.",
+  "update.notice.description":
+    "Updated successfully. View what's new in this version.",
+  "update.notice.view": "View what's new",
+  "update.notice.dismiss": "Dismiss",
+
+  "updates.title": "What's new",
+  "updates.subtitle.updated": "Updated to {version}",
+  "updates.subtitle.recent":
+    "Up to the 5 most recent stable releases from GitHub.",
+  "updates.loading": "Fetching release notes…",
+  "updates.unavailable":
+    "Release notes are unavailable right now. Please view them on GitHub.",
+  "updates.currentVersion": "Current version",
+  "updates.openGithub": "View full release notes on GitHub",
+  "updates.close": "Close",
 
   "modal.typePlaceholder": "Select a Mermaid diagram type...",
   "confirm.title": "Replace the whole diagram?",
@@ -116,6 +131,8 @@ const EN = {
   "settings.group.markdownEditor": "Markdown editor",
   "settings.group.diagnostics": "Diagnostics",
   "settings.group.maintenance": "Maintenance",
+  "settings.group.updates": "About",
+  "settings.version.name": "Current version",
   "settings.status.name": "Extension status",
   "settings.status.active": "Mermaid Scribe currently handles .mmd and .mermaid files.",
   "settings.status.inactive":
@@ -151,6 +168,10 @@ const EN = {
   "settings.reload.desc":
     "Apply extension ownership changes, or hand the extensions back to another plugin.",
   "settings.reload.button": "Reload",
+  "settings.updates.name": "What's new",
+  "settings.updates.desc":
+    "View release notes for up to the 5 most recent versions. Fetched from GitHub when you click, so an internet connection is required.",
+  "settings.updates.button": "View what's new",
 } as const;
 
 export type MessageKey = keyof typeof EN;
@@ -186,6 +207,18 @@ const ZH_CN: Record<MessageKey, string> = {
   "notice.reloadFailed":
     "自动重新加载失败，请在「设置 → 第三方插件」中手动重新加载。",
   "notice.headerInserted": "首行不是可识别的图类型，已在首行插入新类型。",
+  "update.notice.description": "已更新成功。查看本次版本的更新内容。",
+  "update.notice.view": "查看更新内容",
+  "update.notice.dismiss": "关闭",
+
+  "updates.title": "更新内容",
+  "updates.subtitle.updated": "已更新到 {version}",
+  "updates.subtitle.recent": "最近最多 5 个正式版本（来自 GitHub）。",
+  "updates.loading": "正在获取更新内容…",
+  "updates.unavailable": "暂时无法获取更新内容，请前往 GitHub 查看",
+  "updates.currentVersion": "当前版本",
+  "updates.openGithub": "在 GitHub 查看完整发布说明",
+  "updates.close": "关闭",
 
   "modal.typePlaceholder": "选择 Mermaid 图类型…",
   "confirm.title": "替换整个图？",
@@ -261,6 +294,8 @@ const ZH_CN: Record<MessageKey, string> = {
   "settings.group.markdownEditor": "Markdown 编辑器",
   "settings.group.diagnostics": "诊断",
   "settings.group.maintenance": "维护",
+  "settings.group.updates": "关于",
+  "settings.version.name": "当前版本",
   "settings.status.name": "扩展名状态",
   "settings.status.active": "Mermaid Scribe 当前接管 .mmd 与 .mermaid 文件。",
   "settings.status.inactive": "Mermaid Scribe 当前未接管 .mmd 与 .mermaid 文件。",
@@ -291,6 +326,10 @@ const ZH_CN: Record<MessageKey, string> = {
   "settings.reload.name": "重新加载 Mermaid Scribe",
   "settings.reload.desc": "应用扩展名归属变更，或将扩展名交还其他插件。",
   "settings.reload.button": "重新加载",
+  "settings.updates.name": "更新内容",
+  "settings.updates.desc":
+    "查看最近最多 5 个版本的更新说明；点击后从 GitHub 获取，需要联网。",
+  "settings.updates.button": "查看更新内容",
 };
 
 export type LocaleId = "en" | "zh-cn";
