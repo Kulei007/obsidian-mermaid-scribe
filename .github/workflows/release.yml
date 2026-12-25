@@ -26,6 +26,12 @@ jobs:
           # the release body below.
           fetch-depth: 0
 
+      # actions/checkout can replace a pushed tag with a lightweight ref that
+      # points directly at the commit. Restore the annotated tag object so
+      # %(contents) below is the release-note message, not the commit message.
+      - name: Restore annotated tag
+        run: git fetch --force --no-tags origin "refs/tags/${GITHUB_REF_NAME}:refs/tags/${GITHUB_REF_NAME}"
+
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
