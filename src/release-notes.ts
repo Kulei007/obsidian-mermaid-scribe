@@ -16,6 +16,7 @@ export interface ReleaseNote {
   tag: string;
   body: string;
   htmlUrl: string;
+  publishedAt: string | null;
 }
 
 export type ReleaseNotesQuery =
@@ -161,6 +162,41 @@ export function localizeReleaseNote(
   return selected || cleaned;
 }
 
+/** Formats a GitHub release timestamp in the viewer's local calendar date. */
+export function formatReleaseDate(publishedAt: string | null): string {
+  if (!publishedAt) return "";
+  const date = new Date(publishedAt);
+  if (Number.isNaN(date.getTime())) return "";
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${date.getFullYear()}-${month}-${day}`;
+}
+
+/**
+ * The dialog shows the version, current badge and date in a dedicated header.
+ * The current template omits them from Markdown; older notes may still contain
+ * a version-prefixed heading or date line, which are normalized here.
+ */
+export function stripReleaseNoteMetadata(
+  markdown: string,
+  version: string,
+  removeDate: boolean,
+): string {
+  const escapedVersion = version.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const headingPrefix = new RegExp(
+    `^(#{1,6})[ \\t]+${escapedVersion}(?:[ \\t]*[-–—:][ \\t]*|[ \\t]+|$)`,
+    "m",
+  );
+  let result = markdown.replace(headingPrefix, "$1 ");
+  if (removeDate) {
+    result = result.replace(
+      /^(#{1,6}[ \t]+[^\n]*\n(?:[ \t]*\n)*)[0-9]{4}-[0-9]{2}-[0-9]{2}[ \t]*(?:\n+|$)/m,
+      "$1",
+    );
+  }
+  return result;
+}
+
 /** Validates the GitHub Releases response and keeps stable, non-empty notes. */
 export function parseGitHubReleases(payload: unknown): ReleaseNote[] {
   if (!Array.isArray(payload)) {
@@ -181,6 +217,11 @@ export function parseGitHubReleases(payload: unknown): ReleaseNote[] {
       typeof item.html_url === "string" && item.html_url
         ? item.html_url
         : `${RELEASES_PAGE_URL}/tag/${encodeURIComponent(tag)}`;
+    const publishedAtValue = item.published_at ?? item.created_at;
+    const publishedAt =
+      typeof publishedAtValue === "string" && publishedAtValue.trim()
+        ? publishedAtValue.trim()
+        : null;
     parsed.push({
       version,
       note: {
@@ -188,6 +229,7 @@ export function parseGitHubReleases(payload: unknown): ReleaseNote[] {
         tag,
         body,
         htmlUrl,
+        publishedAt,
       },
     });
   }

@@ -1,10 +1,12 @@
 import { App, Component, MarkdownRenderer, Modal, setIcon } from "obsidian";
 import { getLocale, t } from "../i18n";
 import {
+  formatReleaseDate,
   localizeReleaseNote,
   RELEASES_PAGE_URL,
   ReleaseNote,
   ReleaseNotesQuery,
+  stripReleaseNoteMetadata,
 } from "../release-notes";
 import { UpdateNotesService } from "../update-notes-service";
 
@@ -124,11 +126,26 @@ export class WhatsNewModal extends Modal {
 
     for (const note of notes) {
       const card = list.createDiv({ cls: "mermaid-scribe-updates-card" });
-      if (note.version === this.currentVersion) {
+      const isCurrent = note.version === this.currentVersion;
+      if (isCurrent) {
         card.addClass("is-current");
-        card.createDiv({
+      }
+      const meta = card.createDiv({ cls: "mermaid-scribe-updates-meta" });
+      meta.createSpan({
+        cls: "mermaid-scribe-updates-version",
+        text: note.version,
+      });
+      if (isCurrent) {
+        meta.createSpan({
           cls: "mermaid-scribe-updates-current",
           text: t("updates.currentVersion"),
+        });
+      }
+      const date = formatReleaseDate(note.publishedAt);
+      if (date) {
+        meta.createSpan({
+          cls: "mermaid-scribe-updates-date",
+          text: date,
         });
       }
       const markdownEl = card.createDiv({
@@ -136,7 +153,11 @@ export class WhatsNewModal extends Modal {
       });
       await MarkdownRenderer.render(
         this.app,
-        localizeReleaseNote(note, getLocale()),
+        stripReleaseNoteMetadata(
+          localizeReleaseNote(note, getLocale()),
+          note.version,
+          Boolean(date),
+        ),
         markdownEl,
         "",
         component,
