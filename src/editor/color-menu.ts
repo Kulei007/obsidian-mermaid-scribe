@@ -26,6 +26,8 @@ interface OpenColorMenuOptions {
   currentAlpha?: number;
   /** YAML frontmatter value: quote `#rrggbb` so `#` is not parsed as comment. */
   quote?: boolean;
+  /** Called with the cursor position after a color was inserted. */
+  onPicked?: (pos: number) => void;
 }
 
 let activeMenu: { destroy(): void } | null = null;
@@ -71,12 +73,19 @@ export function openColorMenu(options: OpenColorMenuOptions): void {
 
   const insertText = (insert: string, cursorExtra = 0) => {
     closeColorMenu();
+    const notifyPicked = (at: number) => {
+      const onPicked = options.onPicked;
+      if (!onPicked) return;
+      const win = view.dom.ownerDocument.defaultView ?? window;
+      win.setTimeout(() => onPicked(at), 0);
+    };
     if (replaceRange) {
       view.dispatch({
         changes: { from: replaceRange.from, to: replaceRange.to, insert },
         selection: { anchor: replaceRange.from + insert.length + cursorExtra },
       });
       view.focus();
+      notifyPicked(replaceRange.from + insert.length + cursorExtra);
       return;
     }
     // Replace the current selection when there is one (e.g. a snippet
@@ -89,6 +98,7 @@ export function openColorMenu(options: OpenColorMenuOptions): void {
       selection: { anchor: from + insert.length + cursorExtra },
     });
     view.focus();
+    notifyPicked(from + insert.length + cursorExtra);
   };
 
   const quoteYamlValue = (value: string): string =>

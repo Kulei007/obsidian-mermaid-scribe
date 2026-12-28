@@ -21,15 +21,24 @@ Mermaid Scribe 专注**编辑体验**：渲染交给 Obsidian 内置的 Mermaid 
   `stateDiagram-v2`）在 `.mmd` 与 Markdown 围栏中均支持关键字、伪状态、
   箭头与冒号、状态标签、注释和数字着色；带 YAML 配置块时同样生效。
 - **补全与悬浮提示** —— 图类型模板、关键字、箭头，以及从当前图解析出的
-  符号（节点、参与者、类、实体、状态）；悬浮符号可查看定义行。在 mermaid
-  代码（笔记或 `.mmd`）中按 `Tab` / `Enter` / `Space` / `:` 可弹出补全；
+  符号（节点、参与者、类、实体、状态、任务、切片等，支持按别名查找）；
+  悬浮符号可查看定义行。在 mermaid 代码（笔记或 `.mmd`）中按
+  `Tab` / `Enter` / `Space` / `:` 可弹出补全，候选按整词前缀、单词前缀与
+  子串排序。除常规关键字外，还支持：
+  - `classDef` / `style` / `linkStyle` 中补全样式属性、颜色值与取色器，
+    选色后继续补全下一个属性；`themeVariables` 的颜色值同样提供色块与取色器；
+  - 箭头、`note`、`activate` / `deactivate` 后补全当前图中的目标符号；
+    状态图/时序图的多行 `note` 选项继续保留；
+  - `direction` 后补全方向并显示具体方向说明；`%%{init: ...}%%` 指令内
+    支持主题与配置键值补全。
   所有补全窗（打字、按键触发、配置块）统一为单行样式：插入文本在左、
-  友好名称右对齐、类型说明在最右。状态图中 `note` 位置菜单还提供以
-  `end note` 结束的多行注释选项。
+  友好名称右对齐、类型说明在最右。笔记中关闭「Markdown 内补全」会同时
+  关闭上述浮层与配置块补全，`.mmd` 原生补全不受影响。
 - **配置块（frontmatter）** —— 支持 mermaid 的 `--- ... ---` YAML 配置块
   （`title`、`config.theme` 等），块内高亮；图类型识别与「更改图类型」命令
   会跳过该块（切换类型时保留配置）。首行输入 `---` 可直接补出完整配置块；
-  块内按键层级补全（`config:` → `theme` / `themeVariables` / …），
+  块内按键层级补全（`config:` → `theme` / `themeVariables` / …，并覆盖各图
+  类型的子配置与主题变量），
   且 `key:` 后立即弹出值候选（`theme:` → `default` / `forest` / `dark` /
   `neutral` / `base`，`look:` → `classic` / `handDrawn`，
   `layout:` → `dagre` / `elk`）。补全项为单行：插入文本与右侧的

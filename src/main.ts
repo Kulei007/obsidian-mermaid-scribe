@@ -29,7 +29,10 @@ import {
   createFrontmatterIndentNormalizer,
   createFrontmatterTypingMenu,
 } from "./editor/frontmatter-tab";
-import { floatingMenuTypingFilter } from "./editor/frontmatter-menu";
+import {
+  closeFrontmatterMenu,
+  floatingMenuTypingFilter,
+} from "./editor/frontmatter-menu";
 import { createCodeCompletionKeys } from "./editor/code-completion-keys";
 import { snippetViewTracker } from "./editor/snippets";
 import { isInMermaidContent } from "./editor/mermaid-fence";
@@ -126,6 +129,8 @@ export default class MermaidScribePlugin extends Plugin {
       createFrontmatterInputSupport(
         (view, pos) => isInMermaidContent(view.state, pos),
         true,
+        () => this.settings.mdCompletionEnabled,
+        this.app,
       ),
     );
     this.registerEditorExtension(
@@ -138,6 +143,8 @@ export default class MermaidScribePlugin extends Plugin {
       createFrontmatterTypingMenu(
         (view, pos) => isInMermaidContent(view.state, pos),
         true,
+        () => this.settings.mdCompletionEnabled,
+        this.app,
       ),
     );
     this.registerEditorExtension(floatingMenuTypingFilter());
@@ -146,10 +153,16 @@ export default class MermaidScribePlugin extends Plugin {
         this.app,
         (view, pos) => isInMermaidContent(view.state, pos),
         true,
+        () => this.settings.mdCompletionEnabled,
       ),
     );
     this.registerEditorExtension(snippetViewTracker());
     this.registerEditorSuggest(new MermaidEditorSuggest(this));
+    this.registerEvent(
+      this.app.workspace.on("active-leaf-change", () => {
+        closeFrontmatterMenu();
+      }),
+    );
 
     this.registerMmdEmbeds();
     registerRenderedMermaidFullscreen(this);

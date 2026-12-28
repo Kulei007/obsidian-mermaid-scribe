@@ -4,13 +4,10 @@ import {
   CompletionResult,
 } from "@codemirror/autocomplete";
 import type { EditorView } from "@codemirror/view";
-import { DIAGRAM_TEMPLATES } from "../templates";
 import {
-  arrowDetail,
   keywordDetail,
   symbolKindLabel,
   t,
-  templateLabel,
 } from "../i18n";
 import {
   findFrontmatterBlock,
@@ -22,79 +19,43 @@ import {
   SymbolKind,
 } from "../analysis/symbols";
 import {
+  findDiagramHeader,
   DiagramType,
   diagramTypeForCompletion,
-  isArrowApplicable,
-  isKeywordApplicable,
-  isTemplateApplicable,
 } from "../analysis/diagram-type";
-import { getCachedMermaidFences, stripQuotePrefix } from "./mermaid-fence";
+import {
+  getCachedMermaidFences,
+  stripQuotePrefix,
+} from "./mermaid-fence";
+import {
+  buildCompletionCandidates,
+  STYLE_COLOR_VALUES,
+  STYLE_PROPERTIES,
+  CompletionCandidate,
+  rankCompletionCandidates,
+  type StyleProperty,
+} from "./completion-model";
+import {
+  completionTokenAtEnd,
+  contextBeforeInLines,
+  getCompletionContextState,
+} from "./completion-context";
+import {
+  buildQueryCandidates,
+  isGuardExemptQuery,
+  resolveCompletionQuery,
+  targetKindsFor,
+} from "./completion-query";
+import {
+  completionDetail,
+  completionDisplayName,
+} from "./completion-present";
+import {
+  parseSnippetTemplate,
+  snippetCompletionWithIndent,
+} from "./snippets";
 
-export const KEYWORDS = [
-  "flowchart",
-  "graph",
-  "sequenceDiagram",
-  "classDiagram",
-  "stateDiagram-v2",
-  "erDiagram",
-  "gantt",
-  "pie",
-  "mindmap",
-  "timeline",
-  "gitGraph",
-  "journey",
-  "quadrantChart",
-  "xychart-beta",
-  "block-beta",
-  "architecture-beta",
-  "radar-beta",
-  "sankey-beta",
-  "treemap-beta",
-  "subgraph",
-  "end",
-  "participant",
-  "actor",
-  "loop",
-  "alt",
-  "else",
-  "opt",
-  "par",
-  "and",
-  "rect",
-  "note",
-  "classDef",
-  "class",
-  "style",
-  "linkStyle",
-  "click",
-  "direction",
-  "title",
-  "section",
-  "dateFormat",
-  "axisFormat",
-  "accTitle",
-  "accDescr",
-  "autonumber",
-  "activate",
-  "deactivate",
-];
-
-export const ARROWS = [
-  "-->",
-  "---",
-  "-.->",
-  "==>",
-  "-->>",
-  "->>",
-  "--x",
-  "--o",
-  "<--",
-  "->",
-  "--",
-  "..>",
-  "||--o{",
-  "||--|{",
-];
+export { ARROWS, KEYWORDS } from "./completion-model";
 
 const KIND_TO_COMPLETION: Record<SymbolKind, string> = {
   node: "variable",
@@ -104,6 +65,16 @@ const KIND_TO_COMPLETION: Record<SymbolKind, string> = {
   member: "property",
   entity: "type",
   state: "enum",
+  section: "variable",
+  task: "variable",
+  slice: "variable",
+  commit: "variable",
+  branch: "variable",
+  category: "variable",
+  series: "variable",
+  service: "variable",
+  group: "variable",
+  item: "variable",
 };
 
 import type { App } from "obsidian";
@@ -113,24 +84,6 @@ import {
   isFilterSessionActive,
   openFrontmatterMenu,
 } from "./frontmatter-menu";
-import { KEYWORD_SNIPPETS, snippetCompletionWithIndent } from "./snippets";
-
-/**
- * `rect` and `note` get dedicated chained flows instead of a plain snippet:
- * rect opens the color components menu, note asks for its placement first.
- */
-const SPECIAL_KEYWORDS = new Set(["rect", "note", "style", "classDef"]);
-
-const KEYWORD_OPTIONS: Completion[] = KEYWORDS.flatMap((label) => {
-  if (SPECIAL_KEYWORDS.has(label)) return [];
-  const base: Completion = {
-    label,
-    type: "keyword",
-    detail: keywordDetail(label),
-  };
-  const template = KEYWORD_SNIPPETS[label];
-  return [template ? snippetCompletionWithIndent(template, base) : base];
-});
 
 /**
  * Diagram type around a CM6 editor position: fence-aware in Markdown notes
@@ -169,34 +122,85 @@ export function notePositionItems(
 ): FrontmatterMenuItem[] {
   const detail = t("completion.notePosition");
   const multiName = t("completion.noteMultiLine");
-  const single = (label: string, snippet: string): FrontmatterMenuItem => ({
+  const item = (
+    label: string,
+    template: string,
+    showMultiName = false,
+  ): FrontmatterMenuItem => ({
     label,
     insert: label,
+    name: showMultiName ? multiName : undefined,
     detail,
-    snippet,
-  });
-  const multi = (label: string, snippet: string): FrontmatterMenuItem => ({
-    label,
-    insert: label,
-    name: multiName,
-    detail,
-    snippet,
+    run: (view, pos) => {
+      applyNotePosition(view, pos, template, diagramType);
+    },
   });
   // State diagrams only support `left of` / `right of`, and both accept a
   // multi-line body closed by `end note`.
   if (diagramType === "state") {
     return [
-      single("right of", "right of ${1:A}: ${2:text}"),
-      multi("right of", "right of ${1:A}\n  ${2:text}\nend note"),
-      single("left of", "left of ${1:A}: ${2:text}"),
-      multi("left of", "left of ${1:A}\n  ${2:text}\nend note"),
+      item("right of", "right of ${1:A}: ${2:text}"),
+      item("right of", "right of ${1:A}\n  ${2:text}\nend note", true),
+      item("left of", "left of ${1:A}: ${2:text}"),
+      item("left of", "left of ${1:A}\n  ${2:text}\nend note", true),
     ];
   }
   return [
-    single("over", "over ${1:A,B}: ${2:text}"),
-    single("right of", "right of ${1:A}: ${2:text}"),
-    single("left of", "left of ${1:A}: ${2:text}"),
+    item("over", "over ${1:A,B}: ${2:text}"),
+    item("right of", "right of ${1:A}: ${2:text}"),
+    item("left of", "left of ${1:A}: ${2:text}"),
   ];
+}
+
+function applyNotePosition(
+  view: EditorView,
+  pos: number,
+  template: string,
+  diagramType: DiagramType | null,
+): void {
+  const parsed = parseSnippetTemplate(template);
+  const target = parsed.slots[0];
+  const targetFrom = pos + (target?.offset ?? 0);
+  const targetTo = targetFrom + (target?.length ?? 0);
+  view.dispatch({
+    changes: { from: pos, insert: parsed.text },
+    selection: {
+      anchor: targetFrom,
+      head: targetTo > targetFrom ? targetTo : targetFrom,
+    },
+  });
+  view.focus();
+  if (target) openNoteTargetMenu(view, targetFrom, targetTo, diagramType);
+}
+
+function openNoteTargetMenu(
+  view: EditorView,
+  from: number,
+  to: number,
+  diagramType: DiagramType | null,
+): void {
+  const allowed = targetKindsFor(diagramType);
+  if (!allowed || allowed.length === 0) return;
+  const allowedKinds = new Set(allowed);
+  const symbols = symbolsAround(view, from).filter(
+    (symbol) =>
+      symbol.kind !== "member" && allowedKinds.has(symbol.kind),
+  );
+  const items: FrontmatterMenuItem[] = symbols.map((symbol) => ({
+    label: symbol.name,
+    insert: symbol.name,
+    name: symbol.label,
+    detail: t("completion.symbolDetail", {
+      kind: symbolKindLabel(symbol.kind),
+      line: symbol.line,
+    }),
+  }));
+  if (items.length === 0) return;
+  openFrontmatterMenu(view, to, items, {
+    tabApplies: true,
+    filterable: true,
+    replaceRange: { from, to },
+  });
 }
 
 /** Inserts `note ` at the cursor and offers the placement candidates. */
@@ -288,37 +292,135 @@ function rectOption(app?: App): Completion {
   };
 }
 
-/** `fill:` / `stroke:` / `color:` open the swatch menu right after the colon. */
-function styleAttributeItems(app?: App): FrontmatterMenuItem[] {
-  const detail = t("completion.styleAttribute");
-  const colorAttr = (label: string): FrontmatterMenuItem => ({
-    label,
-    insert: label,
-    detail,
-    run: (view, pos) => {
-      view.dispatch({
-        changes: { from: pos, insert: label },
-        selection: { anchor: pos + label.length },
+/**
+ * Opens the style-property menu and, after choosing a property, continues
+ * into its value list or the color picker. Choosing a value re-opens the
+ * property list so several declarations can be chained with commas.
+ */
+function openStyleValueMenu(
+  view: EditorView,
+  pos: number,
+  property: StyleProperty,
+  app?: App,
+): void {
+  const values = property.color
+    ? STYLE_COLOR_VALUES.map((entry) => entry.value)
+    : (property.values ?? []);
+  const items: FrontmatterMenuItem[] = values.map((value) => ({
+    label: value,
+    insert: value,
+    detail: t("completion.styleValue"),
+    run: (targetView, targetPos) => {
+      targetView.dispatch({
+        changes: { from: targetPos, insert: value },
+        selection: { anchor: targetPos + value.length },
       });
-      view.focus();
-      if (app) {
-        openColorMenu({
-          app,
-          view,
-          pos: pos + label.length,
-          format: "hex",
-          mode: "full",
-        });
-      }
+      targetView.focus();
+      openStylePropertyMenu(
+        targetView,
+        targetPos + value.length,
+        app,
+        [property.name],
+      );
     },
+  }));
+  if (items.length > 0) {
+    openFrontmatterMenu(view, pos, items, {
+      tabApplies: true,
+      filterable: true,
+    });
+  }
+}
+
+/** Continues a chosen property into a color picker or enumerated values. */
+function openStyleFollowUp(
+  view: EditorView,
+  pos: number,
+  property: StyleProperty,
+  app?: App,
+): void {
+  if (property.color) {
+    if (app) {
+      openColorMenu({
+        app,
+        view,
+        pos,
+        format: "hex",
+        mode: "full",
+        onPicked: (nextPos) => {
+          openStylePropertyMenu(view, nextPos, app, [property.name]);
+        },
+      });
+    } else {
+      openStyleValueMenu(view, pos, property, app);
+    }
+    return;
+  }
+  if (property.values && property.values.length > 0) {
+    openStyleValueMenu(view, pos, property, app);
+  }
+}
+
+/** Inserts a style property, adding a separator if it follows a value. */
+export function applyStyleProperty(
+  view: EditorView,
+  from: number,
+  to: number,
+  property: StyleProperty,
+  app?: App,
+): void {
+  const before =
+    from > 0 ? view.state.doc.sliceString(Math.max(0, from - 1), from) : "";
+  const separator = before && !/[\s,;]/.test(before) ? ", " : "";
+  const insert = `${separator}${property.name}`;
+  const anchor = from + insert.length;
+  view.dispatch({
+    changes: { from, to, insert },
+    selection: { anchor },
   });
-  return [
-    colorAttr("fill:"),
-    colorAttr("stroke:"),
-    colorAttr("color:"),
-    { label: "stroke-width:", insert: "stroke-width:", detail },
-    { label: "opacity:", insert: "opacity:", detail },
-  ];
+  view.focus();
+  openStyleFollowUp(view, anchor, property, app);
+}
+
+export function openStylePropertyMenu(
+  view: EditorView,
+  pos: number,
+  app?: App,
+  usedProperties: string[] = [],
+): void {
+  const detail = t("completion.styleAttribute");
+  const used = new Set(usedProperties);
+  // Exclude every property already present in the current declaration, not
+  // only the one that was just picked, so chained declarations stay unique.
+  const line = view.state.doc.lineAt(pos);
+  const before = line.text.slice(0, pos - line.from);
+  const declaration =
+    /(?:classDef|style|linkStyle)[ \t]+\S+[ \t]+([^\n]*)$/i.exec(before);
+  if (declaration) {
+    for (const match of declaration[1].matchAll(
+      /([A-Za-z][\w-]*)[ \t]*:/g,
+    )) {
+      // STYLE_PROPERTIES names include the trailing colon (`fill:`).
+      used.add(`${match[1]}:`);
+    }
+  }
+  const items: FrontmatterMenuItem[] = STYLE_PROPERTIES.filter(
+    (property) => !used.has(property.name),
+  ).map((property) => ({
+    label: property.name,
+    insert: property.name,
+    name: property.aliases?.join(" / "),
+    detail,
+    run: (targetView, targetPos) => {
+      applyStyleProperty(targetView, targetPos, targetPos, property, app);
+    },
+  }));
+  if (items.length > 0) {
+    openFrontmatterMenu(view, pos, items, {
+      tabApplies: true,
+      filterable: true,
+    });
+  }
 }
 
 /**
@@ -366,12 +468,7 @@ export function openStyleSymbolMenu(
         selection: { anchor: targetPos + text.length },
       });
       targetView.focus();
-      openFrontmatterMenu(
-        targetView,
-        targetPos + text.length,
-        styleAttributeItems(app),
-        { tabApplies: true, filterable: true },
-      );
+      openStylePropertyMenu(targetView, targetPos + text.length, app);
     },
   }));
   if (items.length > 0) {
@@ -399,63 +496,105 @@ function styleOption(app?: App): Completion {
   };
 }
 
-function classDefOption(): Completion {
-  const base: Completion = {
-    label: "classDef",
-    type: "keyword",
-    detail: keywordDetail("classDef"),
-  };
-  return snippetCompletionWithIndent(KEYWORD_SNIPPETS.classDef, base);
-}
-
-function arrowOptions(diagramType: DiagramType | null): Completion[] {
-  return ARROWS.filter((arrow) => isArrowApplicable(arrow, diagramType)).map(
-    (label) => ({
-      label,
-      type: "operator",
-      detail: arrowDetail(label, diagramType),
-    }),
-  );
-}
-
 type NamedCompletion = Completion & { name?: string };
 
-const TEMPLATE_OPTIONS: NamedCompletion[] = DIAGRAM_TEMPLATES.map(
-  (template) => ({
-    label: template.header,
-    name: templateLabel(template),
-    type: "class",
-    detail: t("completion.templateDetail"),
-    apply: `${template.header}\n${template.body}`,
-  }),
-);
+function completionForCandidate(
+  candidate: CompletionCandidate,
+  diagramType: DiagramType | null,
+  app?: App,
+): NamedCompletion {
+  const base: NamedCompletion = {
+    label:
+      candidate.group === "color-picker"
+        ? t("color.moreColors")
+        : candidate.label,
+    type:
+      candidate.kind === "keyword"
+        ? "keyword"
+        : candidate.kind === "arrow"
+          ? "operator"
+          : candidate.kind === "template"
+            ? "class"
+            : candidate.kind === "property"
+              ? "property"
+              : candidate.kind === "value" || candidate.kind === "direction"
+                ? "text"
+            : KIND_TO_COMPLETION[candidate.symbol?.kind as SymbolKind] ??
+              "variable",
+    name: completionDisplayName(candidate),
+    detail: completionDetail(candidate, diagramType),
+  };
 
-function symbolOptions(symbols: MermaidSymbol[]): Completion[] {
-  const keywordNames = new Set(KEYWORDS);
-  const seen = new Set<string>();
-  const options: NamedCompletion[] = [];
-
-  for (const symbol of symbols) {
-    if (symbol.kind === "member") continue;
-    if (seen.has(symbol.name) || keywordNames.has(symbol.name)) continue;
-    seen.add(symbol.name);
-    options.push({
-      label: symbol.name,
-      name: symbol.label,
-      type: KIND_TO_COMPLETION[symbol.kind],
-      detail: t("completion.symbolDetail", {
-        kind: symbolKindLabel(symbol.kind),
-        line: symbol.line,
-      }),
-    });
+  if (candidate.group === "style-property" && candidate.styleProperty) {
+    const property = candidate.styleProperty;
+    base.apply = (view, _completion, from, to) => {
+      applyStyleProperty(view, from, to, property, app);
+    };
+    return base;
   }
-
-  return options;
+  if (candidate.group === "color-picker" && candidate.styleProperty) {
+    const property = candidate.styleProperty;
+    base.apply = (view, _completion, from, to) => {
+      if (!app) return;
+      openColorMenu({
+        app,
+        view,
+        pos: from,
+        format: "hex",
+        mode: "full",
+        replaceRange: { from, to },
+        onPicked: (nextPos) => {
+          openStylePropertyMenu(view, nextPos, app, [property.name]);
+        },
+      });
+    };
+    return base;
+  }
+  if (candidate.group === "style-value" && candidate.styleProperty) {
+    const property = candidate.styleProperty;
+    const insert = candidate.insert;
+    base.apply = (view, _completion, from, to) => {
+      const anchor = from + insert.length;
+      view.dispatch({
+        changes: { from, to, insert },
+        selection: { anchor },
+      });
+      view.focus();
+      openStylePropertyMenu(view, anchor, app, [property.name]);
+    };
+    return base;
+  }
+  if (candidate.kind === "symbol" || candidate.kind === "arrow") {
+    return base;
+  }
+  if (candidate.kind === "template" && candidate.template) {
+    base.apply = candidate.insert;
+    return base;
+  }
+  if (candidate.kind === "keyword") {
+    if (candidate.action === "note") return noteOption();
+    if (candidate.action === "rect") return rectOption(app);
+    if (candidate.action === "style") return styleOption(app);
+    return candidate.snippet
+      ? snippetCompletionWithIndent(candidate.snippet, base)
+      : base;
+  }
+  // init keys/values and direction insert their plain text.
+  base.apply = candidate.insert;
+  return base;
 }
 
 export function completeMermaid(
   context: CompletionContext,
   symbols: MermaidSymbol[] = [],
+  app?: App,
+): CompletionResult | null {
+  return completeMermaidWithSymbols(context, () => symbols, app);
+}
+
+function completeMermaidWithSymbols(
+  context: CompletionContext,
+  getSymbols: () => MermaidSymbol[],
   app?: App,
 ): CompletionResult | null {
   // A filterable floating menu (note/style chains) already owns the popup.
@@ -464,30 +603,88 @@ export function completeMermaid(
   const lineObj = doc.lineAt(context.pos);
   const lineIndex = lineObj.number - 1;
   const getLine = (index: number) => doc.line(index + 1).text;
+  const allLines: string[] = [];
+  for (let i = 0; i < doc.lines; i++) allLines.push(getLine(i));
+
+  const fence = getCachedMermaidFences(doc).find(
+    (item) => context.pos >= item.contentFrom && context.pos <= item.contentTo,
+  );
+  let contentLines = allLines;
+  let localLine = lineIndex;
+  let localCh = context.pos - lineObj.from;
+  let localBefore = lineObj.text.slice(0, localCh);
+  let guardLines = allLines;
+  let guardLine = lineIndex;
+  let guardCh = localCh;
+
+  if (fence) {
+    contentLines = [];
+    for (
+      let i = fence.contentStartLine;
+      i <= fence.contentEndLine;
+      i++
+    ) {
+      contentLines.push(stripQuotePrefix(getLine(i), fence.quoteDepth).rest);
+    }
+    localLine = lineIndex - fence.contentStartLine;
+    const stripped = stripQuotePrefix(lineObj.text, fence.quoteDepth);
+    localCh = Math.max(
+      0,
+      Math.min(stripped.rest.length, localCh - stripped.prefix.length),
+    );
+    localBefore = stripped.rest.slice(0, localCh);
+    guardLines = contentLines;
+    guardLine = localLine;
+    guardCh = localCh;
+  } else {
+    // In `.mmd` the config block sits above the diagram header; start syntax
+    // tracking at the header so YAML punctuation cannot poison the scanner.
+    const header = findDiagramHeader(getLine, lineIndex);
+    const startLine =
+      header && header.line <= lineIndex ? header.line : 0;
+    guardLines = allLines.slice(startLine, lineIndex + 1);
+    guardLine = lineIndex - startLine;
+    guardCh = localCh;
+  }
 
   // Frontmatter config block: its keys/values are completed by the shared
-  // floating menu (frontmatter-tab.ts) in both `.mmd` and Markdown editors,
-  // so the native popup stays silent there to avoid two stacked windows.
+  // floating menu (frontmatter-tab.ts), so the native popup stays silent here.
   const block = findFrontmatterBlock(getLine, doc.lines - 1);
-  const inFrontmatter =
+  const inDocFrontmatter =
     !!block &&
     lineIndex > block.start &&
-    (block.end === null || lineIndex < block.end);
-  if (inFrontmatter) return null;
+    (block.end === null || lineIndex <= block.end);
+  const localBlock = findFrontmatterBlock(
+    (index) => contentLines[index] ?? "",
+    contentLines.length - 1,
+  );
+  const inLocalFrontmatter =
+    !!localBlock &&
+    localLine > localBlock.start &&
+    (localBlock.end === null || localLine <= localBlock.end);
+  if (inDocFrontmatter || inLocalFrontmatter) return null;
 
   // Typing `---` on the first content line offers the full config block.
-  const dash = context.matchBefore(/^-{1,3}$/);
+  const dash = /^-{1,3}$/.exec(localBefore);
   if (dash) {
-    let firstContent = 1;
-    while (
-      firstContent <= doc.lines &&
-      doc.line(firstContent).text.trim() === ""
-    ) {
-      firstContent++;
+    let isFirstContentLine: boolean;
+    if (fence) {
+      isFirstContentLine = contentLines
+        .slice(0, localLine)
+        .every((line) => line.trim() === "");
+    } else {
+      let firstContent = 0;
+      while (
+        firstContent < doc.lines &&
+        doc.line(firstContent + 1).text.trim() === ""
+      ) {
+        firstContent++;
+      }
+      isFirstContentLine = lineIndex === firstContent;
     }
-    if (lineObj.number === firstContent) {
+    if (isFirstContentLine) {
       return {
-        from: dash.from,
+        from: context.pos - dash[0].length,
         options: [
           {
             label: "---",
@@ -495,47 +692,62 @@ export function completeMermaid(
             apply: FRONTMATTER_SNIPPET,
           },
         ],
-        validFor: /^-*$/,
+        filter: false,
       };
     }
   }
 
-  const word = context.matchBefore(/[\w-]*/);
-  if (!word) return null;
-  if (word.from === word.to && !context.explicit) return null;
-
-  const line = context.state.doc.lineAt(context.pos);
-  const beforeCursor = line.text.slice(0, context.pos - line.from);
-  const atLineStart = beforeCursor.trim() === "";
   const diagramType = diagramTypeForCompletion(
-    (index) => doc.line(index + 1).text,
-    doc.lines - 1,
-    lineIndex,
+    (index) => contentLines[index] ?? "",
+    contentLines.length - 1,
+    localLine,
+  );
+  const special = resolveCompletionQuery({
+    before: localBefore,
+    diagramType,
+  });
+
+  let candidates: CompletionCandidate[];
+  let query: string;
+  let fromOffset: number;
+  if (special) {
+    if (!isGuardExemptQuery(special)) {
+      const contextText = contextBeforeInLines(guardLines, guardLine, guardCh);
+      if (!getCompletionContextState(contextText).allowed) return null;
+    }
+    candidates = buildQueryCandidates(special, {
+      diagramType,
+      symbols: getSymbols(),
+      includeColorPicker: !!app,
+    });
+    query = special.query;
+    fromOffset = special.fromOffset;
+  } else {
+    const contextText = contextBeforeInLines(guardLines, guardLine, guardCh);
+    if (!getCompletionContextState(contextText).allowed) return null;
+    let token = completionTokenAtEnd(localBefore);
+    if (!token) {
+      if (!context.explicit) return null;
+      token = { query: "", fromOffset: localBefore.length, kind: "word" };
+    }
+    candidates = buildCompletionCandidates({
+      diagramType,
+      symbols: getSymbols(),
+      atLineStart: localBefore.slice(0, token.fromOffset).trim() === "",
+    });
+    query = token.query;
+    fromOffset = token.fromOffset;
+  }
+  const ranked = rankCompletionCandidates(candidates, query);
+  if (ranked.length === 0) return null;
+  const options = ranked.map((candidate) =>
+    completionForCandidate(candidate, diagramType, app),
   );
 
-  // Templates go last so a quick Enter/Tab accept picks a keyword rather
-  // than replacing the line with a whole template.
-  const options = [
-    ...KEYWORD_OPTIONS.filter((option) =>
-      isKeywordApplicable(option.label, diagramType),
-    ),
-    ...(isKeywordApplicable("note", diagramType) ? [noteOption()] : []),
-    ...(isKeywordApplicable("rect", diagramType) ? [rectOption(app)] : []),
-    ...(isKeywordApplicable("style", diagramType) ? [styleOption(app)] : []),
-    ...(isKeywordApplicable("classDef", diagramType) ? [classDefOption()] : []),
-    ...arrowOptions(diagramType),
-    ...symbolOptions(symbols),
-    ...(atLineStart
-      ? TEMPLATE_OPTIONS.filter((option) =>
-          isTemplateApplicable(option.label, diagramType),
-        )
-      : []),
-  ];
-
   return {
-    from: word.from,
+    from: context.pos - localBefore.length + fromOffset,
     options,
-    validFor: /^[\w-]*$/,
+    filter: false,
   };
 }
 
@@ -552,5 +764,5 @@ export function createMermaidCompletionSource(
   app?: App,
 ) {
   return (context: CompletionContext): CompletionResult | null =>
-    completeMermaid(context, getSymbols(), app);
+    completeMermaidWithSymbols(context, getSymbols, app);
 }

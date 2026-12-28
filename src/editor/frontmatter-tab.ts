@@ -4,6 +4,7 @@ import {
   findFrontmatterBlock,
   FrontmatterCompletion,
   getFrontmatterCompletion,
+  isColorConfigKey,
   keyOptionsFor,
   valueOptionsFor,
 } from "../analysis/frontmatter";
@@ -14,7 +15,11 @@ import {
   isInsertGuardActive,
   FrontmatterMenuItem,
   openFrontmatterMenu,
+  rankMenuItems,
 } from "./frontmatter-menu";
+import { STYLE_COLOR_VALUES } from "./completion-model";
+import { openColorMenu } from "./color-menu";
+import type { App } from "obsidian";
 
 export { closeFrontmatterMenu } from "./frontmatter-menu";
 
@@ -171,18 +176,54 @@ export function isInFrontmatterAt(
   return frontmatterAt(view, pos, scopedToFence) !== null;
 }
 
-function valueItems(key: string): FrontmatterMenuItem[] {
-  return valueOptionsFor(key).map((value) => ({
-    label: value,
-    insert: value,
-    name: configValueLabel(value),
-    detail: t("completion.frontmatterValue"),
-  }));
+function valueItems(key: string, app?: App): FrontmatterMenuItem[] {
+  const colorKey = isColorConfigKey(key);
+  const items: FrontmatterMenuItem[] = valueOptionsFor(key).map(
+    (value, index) => ({
+      label: value,
+      // YAML treats an unquoted `#...` scalar as a comment.
+      insert: colorKey && value.startsWith("#") ? `"${value}"` : value,
+      name: configValueLabel(value),
+      detail: t("completion.frontmatterValue"),
+      matchText: [
+        value,
+        colorKey
+          ? STYLE_COLOR_VALUES.find((entry) => entry.value === value)?.aliases
+          : undefined,
+      ]
+        .filter(Boolean)
+        .join(" "),
+      order: index,
+    }),
+  );
+  if (colorKey && app) {
+    items.push({
+      label: t("color.moreColors"),
+      insert: "",
+      detail: t("color.title"),
+      matchText: "color picker more colors 取色器 更多颜色 自定义颜色 调色板",
+      priority: 90,
+      run: (view, pos) => {
+        openColorMenu({
+          app,
+          view,
+          pos,
+          format: "hex",
+          mode: "full",
+          quote: true,
+        });
+      },
+    });
+  }
+  return items;
 }
 
-function menuItems(frontmatter: FrontmatterCompletion): FrontmatterMenuItem[] {
+function menuItems(
+  frontmatter: FrontmatterCompletion,
+  app?: App,
+): FrontmatterMenuItem[] {
   if (frontmatter.kind === "values") {
-    return valueItems(frontmatter.key);
+    return valueItems(frontmatter.key, app);
   }
   return keyOptionsFor(frontmatter.parentKey).map((key) => {
     const item: FrontmatterMenuItem = {
@@ -191,7 +232,7 @@ function menuItems(frontmatter: FrontmatterCompletion): FrontmatterMenuItem[] {
       name: configKeyLabel(key),
       detail: t("completion.frontmatterKey"),
     };
-    const values = valueItems(key);
+    const values = valueItems(key, app);
     if (values.length > 0) {
       item.values = values;
     }
@@ -199,12 +240,18 @@ function menuItems(frontmatter: FrontmatterCompletion): FrontmatterMenuItem[] {
   });
 }
 
-function openMenuAtCursor(view: EditorView, scopedToFence: boolean): void {
+function openMenuAtCursor(
+  view: EditorView,
+  scopedToFence: boolean,
+  completionEnabled: () => boolean,
+  app?: App,
+): void {
+  if (!completionEnabled()) return;
   const pos = view.state.selection.main.from;
   const frontmatter = frontmatterAt(view, pos, scopedToFence);
   if (!frontmatter) return;
 
-  const items = menuItems(frontmatter);
+  const items = menuItems(frontmatter, app);
   if (items.length > 0) {
     openFrontmatterMenu(view, pos, items);
   }
@@ -220,6 +267,8 @@ function openMenuAtCursor(view: EditorView, scopedToFence: boolean): void {
 export function createFrontmatterInputSupport(
   inMermaid: (view: EditorView, pos: number) => boolean,
   scopedToFence: boolean,
+  completionEnabled: () => boolean = () => true,
+  app?: App,
 ): Extension {
   // Mermaid's YAML frontmatter parser rejects tabs for indentation, so the
   // config block always indents with spaces (even when the Markdown editor
@@ -262,7 +311,7 @@ export function createFrontmatterInputSupport(
           if (!selection.empty || !inBlock(view, selection.from)) return false;
 
           indentWithSpaces(view);
-          openMenuAtCursor(view, scopedToFence);
+          openMenuAtCursor(view, scopedToFence, completionEnabled, app);
           return true;
         },
       },
@@ -273,13 +322,14 @@ export function createFrontmatterInputSupport(
           if (!selection.empty || !inBlock(view, selection.from)) return false;
 
           newlineKeepingSpaces(view);
-          openMenuAtCursor(view, scopedToFence);
+          openMenuAtCursor(view, scopedToFence, completionEnabled, app);
           return true;
         },
       },
       {
         key: "Space",
         run: (view) => {
+          if (!completionEnabled()) return false;
           const selection = view.state.selection.main;
           if (!selection.empty || !inBlock(view, selection.from)) return false;
 
@@ -291,13 +341,14 @@ export function createFrontmatterInputSupport(
             changes: { from: selection.from, insert: " " },
             selection: { anchor: selection.from + 1 },
           });
-          openMenuAtCursor(view, scopedToFence);
+          openMenuAtCursor(view, scopedToFence, completionEnabled, app);
           return true;
         },
       },
       {
         key: ":",
         run: (view) => {
+          if (!completionEnabled()) return false;
           const selection = view.state.selection.main;
           if (!selection.empty || !inBlock(view, selection.from)) return false;
 
@@ -312,7 +363,7 @@ export function createFrontmatterInputSupport(
             changes: { from: selection.from, insert: ":" },
             selection: { anchor: selection.from + 1 },
           });
-          openMenuAtCursor(view, scopedToFence);
+          openMenuAtCursor(view, scopedToFence, completionEnabled, app);
           return true;
         },
       },
@@ -330,6 +381,8 @@ const WORD_BEFORE_RE = /^[ \t]*([A-Za-z_][\w-]*)$/;
 export function createFrontmatterTypingMenu(
   inMermaid: (view: EditorView, pos: number) => boolean,
   scopedToFence: boolean,
+  completionEnabled: () => boolean = () => true,
+  app?: App,
 ): Extension {
   return ViewPlugin.fromClass(
     class {
@@ -345,7 +398,7 @@ export function createFrontmatterTypingMenu(
         const composing = update.view.composing;
         const compositionEnded = this.wasComposing && !composing;
         this.wasComposing = composing;
-        if (composing) return;
+        if (composing || !completionEnabled()) return;
         if (!update.docChanged && !compositionEnded) return;
         if (
           update.transactions.some((tr) =>
@@ -370,6 +423,7 @@ export function createFrontmatterTypingMenu(
       }
 
       private openFilteredMenu(view: EditorView): void {
+        if (!completionEnabled()) return;
         if (isInsertGuardActive()) return;
 
         const selection = view.state.selection.main;
@@ -389,17 +443,19 @@ export function createFrontmatterTypingMenu(
           // comes from the completion state, not from a bare-word regex.
           typed = frontmatter.partial.toLowerCase();
           if (!typed) return;
+          const normalized = typed.replace(/^["']/, "");
           const options = valueOptionsFor(frontmatter.key);
-          if (options.some((value) => value.toLowerCase() === typed)) return;
+          if (options.some((value) => value.toLowerCase() === normalized)) {
+            return;
+          }
         } else {
           const word = WORD_BEFORE_RE.exec(before);
           if (!word) return;
           typed = word[1].toLowerCase();
         }
 
-        const items = menuItems(frontmatter).filter((item) =>
-          item.label.toLowerCase().startsWith(typed),
-        );
+        const query = typed.replace(/^["']/, "");
+        const items = rankMenuItems(menuItems(frontmatter, app), query);
         if (items.length > 0) {
           openFrontmatterMenu(view, pos, items, {
             replaceBefore: typed.length,

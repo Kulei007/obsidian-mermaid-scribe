@@ -42,22 +42,34 @@ const CONFIG_SECTION_KEYS = [
   "look",
   "layout",
   "themeVariables",
+  "themeCSS",
+  "fontFamily",
+  "fontSize",
+  "darkMode",
   "flowchart",
   "sequence",
   "gantt",
+  "class",
+  "state",
+  "er",
   "pie",
   "mindmap",
   "timeline",
   "gitGraph",
   "journey",
   "quadrantChart",
+  "xyChart",
+  "sankey",
+  "treemap",
+  "radar",
+  "block",
+  "architecture",
 ];
 
 const THEME_VARIABLE_KEYS = [
   "primaryColor",
   "primaryTextColor",
   "primaryBorderColor",
-  "lineColor",
   "secondaryColor",
   "tertiaryColor",
   "background",
@@ -87,23 +99,304 @@ const THEME_VARIABLE_KEYS = [
   "labelTextColor",
   "loopTextColor",
   "sequenceNumberColor",
+  "textColor",
+  "lineColor",
+  "arrowheadColor",
+  "clusterTextColor",
+  "cScale0",
+  "cScale1",
+  "cScale2",
+  "cScaleLabel0",
+  "cScaleLabel1",
+  "cScaleLabel2",
+  "git0",
+  "git1",
+  "gitBranchLabel0",
+  "gitBranchLabel1",
+  "commitLabelColor",
+  "commitLabelBackground",
+  "sectionBkgColor",
+  "altSectionBkgColor",
+  "taskBkgColor",
+  "taskTextColor",
+  "taskTextOutsideColor",
+  "gridColor",
+  "critBorderColor",
+  "critBkgColor",
+  "todayLineColor",
+  "pieTitleTextSize",
+  "pieSectionTextSize",
+  "pieLegendTextSize",
+  "pieStrokeColor",
+  "pieOuterStrokeColor",
+  "quadrant1Fill",
+  "quadrant2Fill",
+  "quadrant3Fill",
+  "quadrant4Fill",
+  "quadrant1TextFill",
+  "quadrant2TextFill",
+  "quadrant3TextFill",
+  "quadrant4TextFill",
+  "quadrantPointFill",
+  "quadrantPointTextFill",
 ];
+
+const CONFIG_SECTION_CHILDREN: Record<string, string[]> = {
+  flowchart: [
+    "curve",
+    "htmlLabels",
+    "nodeSpacing",
+    "rankSpacing",
+    "diagramPadding",
+    "padding",
+    "useMaxWidth",
+    "defaultRenderer",
+    "wrappingWidth",
+    "titleTopMargin",
+    "arrowMarkerAbsolute",
+    "rankDirection",
+    "subGraphTitleMargin",
+  ],
+  sequence: [
+    "diagramMarginX",
+    "diagramMarginY",
+    "actorMargin",
+    "width",
+    "height",
+    "boxMargin",
+    "boxTextMargin",
+    "noteMargin",
+    "messageMargin",
+    "mirrorActors",
+    "bottomMarginAdj",
+    "rightAngles",
+    "useMaxWidth",
+    "showSequenceNumbers",
+    "wrap",
+    "actorFontSize",
+    "actorFontFamily",
+    "noteFontSize",
+    "noteFontFamily",
+    "messageFontSize",
+    "messageFontFamily",
+  ],
+  gantt: [
+    "titleTopMargin",
+    "barHeight",
+    "barGap",
+    "topPadding",
+    "leftPadding",
+    "gridLineStartPadding",
+    "fontSize",
+    "sectionFontSize",
+    "numberSectionStyles",
+    "useMaxWidth",
+    "axisFormat",
+    "tickInterval",
+    "weekday",
+    "fontFamily",
+  ],
+  class: ["hideEmptyMembersBox", "useMaxWidth"],
+  state: [
+    "dividerMargin",
+    "sizeUnit",
+    "padding",
+    "textHeight",
+    "titleShift",
+    "noteMargin",
+    "forkWidth",
+    "forkHeight",
+    "miniPadding",
+    "fontSizeFactor",
+    "fontSize",
+    "useMaxWidth",
+  ],
+  er: [
+    "layoutDirection",
+    "minEntityWidth",
+    "minEntityHeight",
+    "entityPadding",
+    "stroke",
+    "fill",
+    "fontSize",
+    "useMaxWidth",
+  ],
+  pie: ["useMaxWidth", "textPosition", "donutHole", "highlightSlice"],
+  mindmap: ["padding", "useMaxWidth"],
+  timeline: ["padding", "useMaxWidth", "disableMulticolor"],
+  gitGraph: [
+    "useMaxWidth",
+    "rotateCommitLabel",
+    "showCommitLabel",
+    "mainBranchName",
+    "mainBranchOrder",
+  ],
+  journey: [
+    "diagramMarginX",
+    "diagramMarginY",
+    "leftMargin",
+    "width",
+    "height",
+    "boxMargin",
+    "boxTextMargin",
+    "noteMargin",
+    "messageMargin",
+    "useMaxWidth",
+    "taskFontSize",
+    "taskMargin",
+    "lineColor",
+    "textPlacement",
+  ],
+  quadrantChart: [
+    "chartWidth",
+    "chartHeight",
+    "marginX",
+    "marginY",
+    "xAxisLabelFontSize",
+    "yAxisLabelFontSize",
+    "quadrantLabelFontSize",
+    "quadrantTextTopPadding",
+    "pointTextPadding",
+    "pointLabelFontSize",
+    "pointRadius",
+    "quadrantInternalBorderStrokeWidth",
+    "quadrantExternalBorderStrokeWidth",
+    "useMaxWidth",
+  ],
+  xyChart: [
+    "width",
+    "height",
+    "useMaxWidth",
+    "xAxis",
+    "yAxis",
+    "chartOrientation",
+    "plotReservedSpacePercent",
+    "titleFontSize",
+    "titleFontFamily",
+  ],
+  sankey: [
+    "width",
+    "height",
+    "useMaxWidth",
+    "nodeAlignment",
+    "nodeWidth",
+    "nodePadding",
+    "linkColor",
+    "showValues",
+    "labelPosition",
+    "prefix",
+  ],
+  treemap: [
+    "useMaxWidth",
+    "padding",
+    "diagramPadding",
+    "showValues",
+    "nodeWidth",
+    "nodeHeight",
+  ],
+  radar: [
+    "width",
+    "height",
+    "useMaxWidth",
+    "axisScaleFactor",
+    "axisLabelFactor",
+    "curveTension",
+  ],
+  block: ["padding", "useMaxWidth"],
+  architecture: [
+    "useMaxWidth",
+    "padding",
+    "iconSize",
+    "fontSize",
+    "randomSeed",
+  ],
+};
 
 const VALUE_OPTIONS: Record<string, string[]> = {
   theme: ["default", "forest", "dark", "neutral", "base"],
   look: ["classic", "handDrawn"],
   layout: ["dagre", "elk"],
+  darkMode: ["true", "false"],
+  curve: [
+    "basis",
+    "bumpX",
+    "bumpY",
+    "cardinal",
+    "catmullRom",
+    "linear",
+    "monotoneX",
+    "monotoneY",
+    "natural",
+    "step",
+    "stepAfter",
+    "stepBefore",
+  ],
+  direction: ["TB", "TD", "BT", "RL", "LR"],
+  rankDirection: ["TB", "TD", "BT", "RL", "LR"],
+  layoutDirection: ["TB", "BT", "RL", "LR"],
+  defaultRenderer: ["dagre", "elk"],
+  htmlLabels: ["true", "false"],
+  useMaxWidth: ["true", "false"],
+  arrowMarkerAbsolute: ["true", "false"],
+  mirrorActors: ["true", "false"],
+  rightAngles: ["true", "false"],
+  wrap: ["true", "false"],
+  showSequenceNumbers: ["true", "false"],
+  rotateCommitLabel: ["true", "false"],
+  showCommitLabel: ["true", "false"],
+  disableMulticolor: ["true", "false"],
+  showValues: ["true", "false"],
+  // Pie slice label position is a numeric radius from the center (0–1).
+  textPosition: ["0", "0.25", "0.5", "0.75", "1"],
+  nodeAlignment: ["justify", "center", "left", "right"],
+  labelPosition: ["left", "right"],
+  chartOrientation: ["vertical", "horizontal"],
+  textPlacement: ["top", "bottom", "middle"],
 };
+
+/** Raw color suggestions shared by frontmatter, init directives and styles. */
+export const COLOR_VALUE_OPTIONS = [
+  "#DAE8FC",
+  "#D5E8D4",
+  "#FFE6CC",
+  "#F8CECC",
+  "#E1D5E7",
+  "#FFF2CC",
+  "#FFFFFF",
+  "#333333",
+  "#ff0000",
+  "#00aa00",
+  "#0000ff",
+  "transparent",
+];
+
+const COLOR_THEME_KEYS = new Set(
+  THEME_VARIABLE_KEYS.filter((key) =>
+    /color|colour|background|bkg|border|fill|stroke|line|^git[01]$|^cScale\d+$/i.test(
+      key,
+    ),
+  ),
+);
+
+/** Whether a theme variable is a color (and therefore offers swatches). */
+export function isColorConfigKey(key: string): boolean {
+  return COLOR_THEME_KEYS.has(key);
+}
 
 export function keyOptionsFor(parentKey: string | null): string[] {
   if (parentKey === null) return ["title", "config"];
   if (parentKey === "config") return [...CONFIG_SECTION_KEYS];
   if (parentKey === "themeVariables") return [...THEME_VARIABLE_KEYS];
+  const children = CONFIG_SECTION_CHILDREN[parentKey];
+  if (children) return [...children];
   return [];
 }
 
 export function valueOptionsFor(key: string): string[] {
-  return VALUE_OPTIONS[key] ?? [];
+  const configured = VALUE_OPTIONS[key];
+  if (configured) return configured;
+  if (isColorConfigKey(key)) return [...COLOR_VALUE_OPTIONS];
+  return [];
 }
 
 export interface FrontmatterCompletion {
@@ -149,7 +442,9 @@ export function getFrontmatterCompletion(
   if (block.end !== null && line >= block.end) return null;
 
   const before = getLine(line).slice(0, ch);
-  const keyValue = /^(\s*)([\w-]+)\s*:\s*([\w-]*)$/.exec(before);
+  // Numeric values such as pie.textPosition (0.75) may contain a decimal
+  // point, so accept it as part of a plain value prefix.
+  const keyValue = /^(\s*)([\w-]+)\s*:\s*(["']?[#\w.-]*)$/.exec(before);
   if (keyValue) {
     return {
       kind: "values",
@@ -181,7 +476,9 @@ export const FRONTMATTER_SNIPPET = [
 export interface ThemeVariablesMisuse {
   /** 0-based line of the `theme:` value, or of `themeVariables:` when unset. */
   line: number;
-}/**
+}
+
+/**
  * mermaid only applies `themeVariables` when `theme` is `base`; any other
  * theme ignores them. Returns the line to flag, or null when it is fine.
  */

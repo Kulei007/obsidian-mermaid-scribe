@@ -106,6 +106,10 @@ const EN = {
   "completion.notePosition": "Note position",
   "completion.noteMultiLine": "Multi-line (end note)",
   "completion.styleAttribute": "Style attribute",
+  "completion.styleValue": "Style value",
+  "completion.directionDetail": "Diagram direction",
+  "completion.initKey": "Init config key",
+  "completion.initValue": "Init config value",
   "completion.arrowDetail": "Mermaid arrow",
   "completion.symbolDetail": "{kind} · line {line}",
   "completion.frontmatterSnippet": "Diagram config block (---)",
@@ -270,6 +274,10 @@ const ZH_CN: Record<MessageKey, string> = {
   "completion.notePosition": "Note 位置",
   "completion.noteMultiLine": "多行（end note）",
   "completion.styleAttribute": "样式属性",
+  "completion.styleValue": "样式值",
+  "completion.directionDetail": "图表方向",
+  "completion.initKey": "初始化配置项",
+  "completion.initValue": "初始化配置值",
   "completion.arrowDetail": "Mermaid 箭头",
   "completion.symbolDetail": "{kind} · 第 {line} 行",
   "completion.frontmatterSnippet": "图表配置块（---）",
@@ -599,4 +607,26 @@ export function arrowDetail(
   }
   const map = zh ? ARROW_DETAILS_ZH : ARROW_DETAILS_EN;
   return map[arrow] ?? arrow;
+}
+
+const DIRECTION_DETAILS_ZH: Record<string, string> = {
+  TB: "自上而下（Top → Bottom）",
+  TD: "自上而下（Top → Down，TB 别名）",
+  BT: "自下而上（Bottom → Top）",
+  RL: "自右向左（Right → Left）",
+  LR: "自左向右（Left → Right）",
+};
+
+const DIRECTION_DETAILS_EN: Record<string, string> = {
+  TB: "Top to bottom (↓)",
+  TD: "Top to down (alias of TB)",
+  BT: "Bottom to top (↑)",
+  RL: "Right to left (←)",
+  LR: "Left to right (→)",
+};
+
+export function directionDetail(direction: string): string {
+  const map =
+    getLocale() === "zh-cn" ? DIRECTION_DETAILS_ZH : DIRECTION_DETAILS_EN;
+  return map[direction] ?? t("completion.directionDetail");
 }

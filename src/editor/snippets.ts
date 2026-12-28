@@ -3,30 +3,9 @@ import type { Completion } from "@codemirror/autocomplete";
 import { snippet } from "@codemirror/autocomplete";
 import type { Extension } from "@codemirror/state";
 import { EditorView, ViewPlugin, ViewUpdate } from "@codemirror/view";
+import { KEYWORD_SNIPPETS } from "./completion-model";
 
-/**
- * VSCode-style keyword snippets with tab-stop placeholders (`${n:text}`).
- * Shared by the `.mmd` native completion (real CM6 snippets) and the
- * Markdown editors (a small placeholder state machine, because EditorSuggest
- * selections cannot use the CM6 snippet extension directly).
- *
- * `rect` and `note` are handled separately (color menu / placement menu).
- */
-export const KEYWORD_SNIPPETS: Record<string, string> = {
-  participant: "participant ${1:A} as ${2:Alice}",
-  actor: "actor ${1:A} as ${2:Alice}",
-  alt: "alt ${1:condition}\n\nelse\n\nend",
-  opt: "opt ${1:condition}\n\nend",
-  loop: "loop ${1:condition}\n\nend",
-  par: "par ${1:condition}\n\nand\n\nend",
-  subgraph: "subgraph ${1:title}\n\nend",
-  title: "title ${1:Title}",
-  activate: "activate ${1:A}",
-  deactivate: "deactivate ${1:A}",
-  section: "section ${1:Section}",
-  direction: "direction ${1:TB}",
-  classDef: "classDef ${1:myClass} fill:${2:#DAE8FC},stroke:${3:#82B366}",
-};
+export { KEYWORD_SNIPPETS };
 
 export interface ParsedSnippet {
   /** Template with placeholder defaults filled in. */
@@ -81,7 +60,10 @@ export function withLineAffinity(template: string, lineText: string): string {
   return template
     .split("\n")
     .map((line, index) => {
-      if (index === 0 || line.length === 0) return line;
+      if (index === 0) return line;
+      // Keep the blockquote marker on blank continuation lines; otherwise a
+      // multiline `alt`/`par` snippet leaves the quote at `else`/`end`.
+      if (line.length === 0) return prefix ? prefix.trimEnd() : "";
       return `${prefix}${indent}${line}`;
     })
     .join("\n");
@@ -137,6 +119,21 @@ export function snippetPositions(
   });
 }
 
+/** Editor position just after inserting `text` at `base`. */
+export function endPositionAfterText(
+  base: EditorPosition,
+  text: string,
+): EditorPosition {
+  const lines = text.split("\n");
+  if (lines.length === 1) {
+    return { line: base.line, ch: base.ch + text.length };
+  }
+  return {
+    line: base.line + lines.length - 1,
+    ch: lines[lines.length - 1].length,
+  };
+}
+
 interface ActiveField {
   from: number;
   to: number;
@@ -146,9 +143,13 @@ interface ActiveSnippetState {
   view: EditorView;
   fields: ActiveField[];
   index: number;
+  /** Absolute offset just after the inserted snippet text. */
+  end: number;
 }
 
-let activeSnippet: ActiveSnippetState | null = null;
+// One state per editor view: switching between editors never steals or clears
+// another view's placeholder navigation.
+let activeSnippets = new WeakMap<EditorView, ActiveSnippetState>();
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(Math.max(value, min), max);
@@ -162,28 +163,49 @@ function slotToField(view: EditorView, slot: SnippetSlotPos): ActiveField {
   return { from, to };
 }
 
+function posToOffset(view: EditorView, pos: EditorPosition): number {
+  const doc = view.state.doc;
+  const line = doc.line(clamp(pos.line + 1, 1, doc.lines));
+  return line.from + clamp(pos.ch, 0, line.length);
+}
+
 /**
  * Registers the placeholders of a just-applied snippet. Positions are kept as
  * absolute document offsets and updated on every edit, so Tab navigation keeps
- * working after the user types inside the current placeholder.
+ * working after the user types inside the current placeholder. `end` is the
+ * absolute offset (or editor position) where the whole snippet ends.
  */
 export function setActiveSnippet(
   slots: SnippetSlotPos[],
   view?: EditorView | null,
+  end?: number | EditorPosition,
 ): void {
-  if (slots.length === 0 || !view) {
-    activeSnippet = null;
+  if (!view) return;
+  if (slots.length === 0) {
+    activeSnippets.delete(view);
     return;
   }
-  activeSnippet = {
+  const fields = slots.map((slot) => slotToField(view, slot));
+  let endOffset = fields[fields.length - 1].to;
+  if (typeof end === "number") {
+    endOffset = clamp(end, 0, view.state.doc.length);
+  } else if (end) {
+    endOffset = posToOffset(view, end);
+  }
+  activeSnippets.set(view, {
     view,
-    fields: slots.map((slot) => slotToField(view, slot)),
+    fields,
     index: 0,
-  };
+    end: endOffset,
+  });
 }
 
-export function clearActiveSnippet(): void {
-  activeSnippet = null;
+export function clearActiveSnippet(view?: EditorView | null): void {
+  if (view) {
+    activeSnippets.delete(view);
+  } else {
+    activeSnippets = new WeakMap<EditorView, ActiveSnippetState>();
+  }
 }
 
 /**
@@ -194,30 +216,26 @@ export function clearActiveSnippet(): void {
  * outside the current placeholder, so normal Tab behavior resumes.
  */
 export function handleSnippetTab(view: EditorView, shift: boolean): boolean {
-  const state = activeSnippet;
+  const state = activeSnippets.get(view);
   if (!state) return false;
-  if (state.view !== view) {
-    activeSnippet = null;
-    return false;
-  }
 
   const current = state.fields[state.index];
   if (!current) {
-    activeSnippet = null;
+    activeSnippets.delete(view);
     return false;
   }
   const selection = view.state.selection.main;
   if (selection.from < current.from || selection.to > current.to) {
-    activeSnippet = null;
+    activeSnippets.delete(view);
     return false;
   }
 
   const next = shift ? state.index - 1 : state.index + 1;
   if (next < 0) return true;
   if (next >= state.fields.length) {
-    const last = state.fields[state.fields.length - 1];
-    activeSnippet = null;
-    view.dispatch({ selection: { anchor: last.to }, scrollIntoView: true });
+    const end = clamp(state.end, 0, view.state.doc.length);
+    activeSnippets.delete(view);
+    view.dispatch({ selection: { anchor: end }, scrollIntoView: true });
     return true;
   }
 
@@ -248,23 +266,32 @@ export function applySnippetInView(
   view.focus();
 
   if (slots.length > 0) {
-    const fields = slots.map((slot) => slotToField(view, slot));
-    activeSnippet = { view, fields, index: 0 };
-    const target = fields[0];
+    setActiveSnippet(slots, view, pos + parsed.text.length);
+    const target = activeSnippets.get(view)?.fields[0];
+    if (!target) return;
     view.dispatch({
       selection: { anchor: target.from, head: target.to },
       scrollIntoView: true,
     });
   } else {
-    activeSnippet = null;
+    clearActiveSnippet(view);
   }
 }
 
-let lastFocusedView: EditorView | null = null;
+let lastFocusedViewRef: WeakRef<EditorView> | null = null;
+
+function trackFocusedView(view: EditorView): void {
+  lastFocusedViewRef = new WeakRef(view);
+}
 
 /** The most recently focused Markdown editor, for EditorSuggest selections. */
 export function getLastFocusedView(): EditorView | null {
-  return lastFocusedView;
+  const view = lastFocusedViewRef?.deref() ?? null;
+  if (!view || !view.dom.isConnected) {
+    lastFocusedViewRef = null;
+    return null;
+  }
+  return view;
 }
 
 export function snippetViewTracker(): Extension {
@@ -274,21 +301,35 @@ export function snippetViewTracker(): Extension {
 
       constructor(view: EditorView) {
         this.trackedView = view;
-        lastFocusedView = view;
+        if (view.hasFocus || !lastFocusedViewRef?.deref()) {
+          trackFocusedView(view);
+        }
       }
 
       update(update: ViewUpdate) {
         if (update.view.hasFocus) {
-          lastFocusedView = update.view;
+          trackFocusedView(update.view);
         }
         // Keep placeholder ranges in sync with edits (typing inside a field,
         // deletions, newlines) so Tab navigation follows the edited text.
-        if (
-          activeSnippet &&
-          activeSnippet.view === update.view &&
-          update.docChanged
-        ) {
-          let fields = activeSnippet.fields;
+        const active = activeSnippets.get(update.view);
+        if (active && update.docChanged) {
+          // Undo/redo can remove or relocate the whole snippet. Its mapped
+          // field ranges may collapse onto the cursor, making the next Tab
+          // look like it was swallowed by placeholder navigation. Drop the
+          // navigation state and let normal Tab behavior take over.
+          if (
+            update.transactions.some(
+              (tr) =>
+                tr.docChanged &&
+                (tr.isUserEvent("undo") || tr.isUserEvent("redo")),
+            )
+          ) {
+            activeSnippets.delete(update.view);
+            return;
+          }
+          let fields = active.fields;
+          let end = active.end;
           for (const tr of update.transactions) {
             if (!tr.docChanged) continue;
             const changes = tr.changes;
@@ -297,18 +338,18 @@ export function snippetViewTracker(): Extension {
               const to = changes.mapPos(field.to, 1);
               return { from: Math.min(from, to), to: Math.max(from, to) };
             });
+            end = changes.mapPos(end, 1);
           }
-          activeSnippet.fields = fields;
+          active.fields = fields;
+          active.end = end;
         }
       }
 
       destroy() {
-        if (lastFocusedView === this.trackedView) {
-          lastFocusedView = null;
+        if (lastFocusedViewRef?.deref() === this.trackedView) {
+          lastFocusedViewRef = null;
         }
-        if (activeSnippet && activeSnippet.view === this.trackedView) {
-          activeSnippet = null;
-        }
+        activeSnippets.delete(this.trackedView);
       }
     },
   );

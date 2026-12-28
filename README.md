@@ -25,17 +25,28 @@ vault.
   and Markdown fences, including diagrams with a YAML frontmatter block.
 - **Completion and hover** — diagram templates, keywords and arrows plus symbols
   parsed from the current diagram (nodes, participants, classes, entities,
-  states); hover a symbol to see where it is defined. Press `Tab`, `Enter`,
-  `Space` or `:` inside mermaid code (notes or `.mmd`) to open completion.
+  states, tasks, slices and more, searchable by alias); hover a symbol to see
+  where it is defined. Press `Tab`, `Enter`, `Space` or `:` inside mermaid
+  code (notes or `.mmd`) to open completion; candidates rank by full-word
+  prefix, word prefix and substring. Beyond regular keywords it supports:
+  - style properties, color values and pickers inside `classDef` / `style` /
+    `linkStyle`, continuing with the next property after a color is picked,
+    plus swatches and pickers for `themeVariables` colors;
+  - symbol targets after arrows, `note`, `activate` and `deactivate`, while
+    keeping multi-line `note` options for state and sequence diagrams;
+  - directions with a specific explanation after `direction`, and theme and
+    config key/value completion inside `%%{init: ...}%%` directives.
   Every completion window — typing, key-triggered and the config block — uses
   the same single-row popup: inserted text on the left, friendly name
-  right-aligned, item type at the far right. In state diagrams the `note`
-  placement menu also offers multi-line notes closed with `end note`.
+  right-aligned, item type at the far right. Turning off **Complete mermaid
+  blocks in Markdown** also closes these popups and config completion in
+  notes; native `.mmd` completion is unaffected.
 - **Config frontmatter** — mermaid `--- ... ---` YAML blocks (`title`,
   `config.theme`, …) are highlighted; diagram-type detection and the
   "change type" command skip the block (switching types keeps it). Typing
   `---` on the first line offers a ready-made config block. Inside the block
-  keys complete by level (`config:` → `theme` / `themeVariables` / …), and
+  keys complete by level (`config:` → `theme` / `themeVariables` / …, plus
+  each diagram type's sub-config and theme variables), and
   value candidates pop up right after `key:` (`theme:` → `default` /
   `forest` / `dark` / `neutral` / `base`, `look:` → `classic` / `handDrawn`,
   `layout:` → `dagre` / `elk`). Items are single rows: inserted text with its

@@ -91,6 +91,48 @@ export const DIAGRAM_TEMPLATES: DiagramTemplate[] = [
     header: "quadrantChart",
     body: '  title Reach vs Impact\n  x-axis Low Reach --> High Reach\n  y-axis Low Impact --> High Impact\n  quadrant-1 Do now\n  quadrant-2 Plan\n  quadrant-3 Skip\n  quadrant-4 Delegate\n  "Idea A": [0.7, 0.8]',
   },
+  {
+    id: "xychart",
+    label: "XY Chart",
+    zhLabel: "XY 图",
+    header: "xychart-beta",
+    body: '  title "Sales"\n  x-axis [jan, feb, mar]\n  y-axis "Revenue" 0 --> 100\n  bar [10, 20, 30]',
+  },
+  {
+    id: "block",
+    label: "Block Diagram",
+    zhLabel: "块图",
+    header: "block-beta",
+    body: '  columns 3\n  a["A"] b["B"] c["C"]',
+  },
+  {
+    id: "architecture",
+    label: "Architecture Diagram",
+    zhLabel: "架构图",
+    header: "architecture-beta",
+    body: "  group api(cloud)[API]\n  service db(database)[Database] in api\n  service server(server)[Server] in api\n  db:L -- R:server",
+  },
+  {
+    id: "radar",
+    label: "Radar Chart",
+    zhLabel: "雷达图",
+    header: "radar-beta",
+    body: '  axis a["A"], b["B"], c["C"]\n  curve c1["Series 1"]{3, 4, 5}',
+  },
+  {
+    id: "sankey",
+    label: "Sankey Diagram",
+    zhLabel: "桑基图",
+    header: "sankey-beta",
+    body: "  A,B,10\n  B,C,20",
+  },
+  {
+    id: "treemap",
+    label: "Treemap",
+    zhLabel: "矩形树图",
+    header: "treemap-beta",
+    body: '  "Root"\n  "Branch A": 10\n  "Branch B": 20',
+  },
 ];
 
 export function buildMermaidBlock(template: DiagramTemplate): string {

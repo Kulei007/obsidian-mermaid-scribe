@@ -3,6 +3,10 @@ import { ViewPlugin } from "@codemirror/view";
 import type { ViewUpdate } from "@codemirror/view";
 import type { Extension } from "@codemirror/state";
 import { applySnippetInView } from "./snippets";
+import {
+  rankCompletionCandidates,
+  type CompletionCandidate,
+} from "./completion-model";
 
 export interface FrontmatterMenuItem {
   label: string;
@@ -15,6 +19,12 @@ export interface FrontmatterMenuItem {
   snippet?: string;
   /** Custom apply behavior (chained flows like note / rect). */
   run?: (view: EditorView, pos: number) => void;
+  /** Extra text used by the shared filter/ranking model. */
+  matchText?: string;
+  /** Unified ordering; smaller comes first within the same match score. */
+  priority?: number;
+  /** Source-list order used as the final ordering tie breaker. */
+  order?: number;
 }
 
 export interface FrontmatterMenuOptions {
@@ -28,6 +38,8 @@ export interface FrontmatterMenuOptions {
   filterAnchor?: number;
   /** Full candidate list for the filter session (set on reopen). */
   filterItems?: FrontmatterMenuItem[];
+  /** Replace a specific editor range instead of a prefix before `pos`. */
+  replaceRange?: { from: number; to: number };
 }
 
 interface FilterSession {
@@ -37,9 +49,10 @@ interface FilterSession {
   tabApplies?: boolean;
 }
 
-let activeMenu: { destroy(): void } | null = null;
+let activeMenu: { view: EditorView; destroy(): void } | null = null;
 let filterSession: FilterSession | null = null;
 let insertGuardUntil = 0;
+let optionIdCounter = 0;
 
 /** True shortly after a menu selection, so completion does not reopen itself. */
 export function isInsertGuardActive(): boolean {
@@ -64,22 +77,29 @@ export function closeFrontmatterMenu(): void {
   filterSession = null;
 }
 
+/** Close menu state owned by a destroyed editor view (popout/tab close). */
+export function closeFrontmatterMenuFor(view: EditorView): void {
+  if (activeMenu?.view === view) destroyActiveMenu();
+  if (filterSession?.view === view) filterSession = null;
+}
+
 function placeMenu(dom: HTMLElement, view: EditorView, pos: number): void {
   const coords = view.coordsAtPos(pos);
   if (!coords) return;
 
+  const win = view.dom.ownerDocument.defaultView ?? window;
   const margin = 8;
   dom.setCssProps({
-    left: `${Math.max(margin, Math.min(coords.left, window.innerWidth - 220))}px`,
+    left: `${Math.max(margin, Math.min(coords.left, win.innerWidth - 220))}px`,
     top: `${coords.bottom + 4}px`,
   });
 
   const rect = dom.getBoundingClientRect();
-  if (rect.bottom > window.innerHeight - margin) {
+  if (rect.bottom > win.innerHeight - margin) {
     dom.setCssProps({ top: `${Math.max(margin, coords.top - rect.height - 4)}px` });
   }
-  if (rect.right > window.innerWidth - margin) {
-    dom.setCssProps({ left: `${Math.max(margin, window.innerWidth - rect.width - margin)}px` });
+  if (rect.right > win.innerWidth - margin) {
+    dom.setCssProps({ left: `${Math.max(margin, win.innerWidth - rect.width - margin)}px` });
   }
 }
 
@@ -99,25 +119,37 @@ export function openFrontmatterMenu(
   if (options.filterable) {
     filterSession = {
       view,
-      anchor: options.filterAnchor ?? pos - (options.replaceBefore ?? 0),
+      anchor:
+        options.filterAnchor ??
+        options.replaceRange?.from ??
+        pos - (options.replaceBefore ?? 0),
       items: options.filterItems ?? items,
       tabApplies: options.tabApplies,
     };
   }
 
-  const dom = activeDocument.body.createDiv({ cls: "mermaid-scribe-fm-menu" });
+  const doc = view.dom.ownerDocument;
+  const win = doc.defaultView ?? window;
+  const idPrefix = `mermaid-scribe-fm-${++optionIdCounter}`;
+  const dom = doc.body.createDiv({
+    cls: "mermaid-scribe-fm-menu",
+    attr: { role: "listbox", id: `${idPrefix}-list` },
+  });
 
   let activeIndex = 0;
 
   const apply = (item: FrontmatterMenuItem) => {
     closeFrontmatterMenu();
     insertGuardUntil = Date.now() + 150;
-    const from = Math.max(0, pos - (options.replaceBefore ?? 0));
+    const from =
+      options.replaceRange?.from ??
+      Math.max(0, pos - (options.replaceBefore ?? 0));
+    const to = options.replaceRange?.to ?? pos;
 
     if (item.run) {
-      if (from < pos) {
+      if (from < to) {
         view.dispatch({
-          changes: { from, to: pos, insert: "" },
+          changes: { from, to, insert: "" },
           selection: { anchor: from },
         });
       }
@@ -125,9 +157,9 @@ export function openFrontmatterMenu(
       return;
     }
     if (item.snippet) {
-      if (from < pos) {
+      if (from < to) {
         view.dispatch({
-          changes: { from, to: pos, insert: "" },
+          changes: { from, to, insert: "" },
           selection: { anchor: from },
         });
       }
@@ -136,7 +168,7 @@ export function openFrontmatterMenu(
     }
     const anchor = from + item.insert.length;
     view.dispatch({
-      changes: { from, to: pos, insert: item.insert },
+      changes: { from, to, insert: item.insert },
       selection: { anchor },
     });
     view.focus();
@@ -150,15 +182,25 @@ export function openFrontmatterMenu(
   const buttons: HTMLElement[] = [];
   const setActive = (index: number) => {
     activeIndex = (index + items.length) % items.length;
-    buttons.forEach((button, i) =>
-      button.toggleClass("is-active", i === activeIndex),
-    );
+    buttons.forEach((button, i) => {
+      button.toggleClass("is-active", i === activeIndex);
+      button.setAttribute("aria-selected", String(i === activeIndex));
+    });
+    const activeButton = buttons[activeIndex];
+    if (activeButton) {
+      dom.setAttribute("aria-activedescendant", activeButton.id);
+    }
   };
 
   items.forEach((item, index) => {
     const button = dom.createEl("button", {
       cls: "mermaid-scribe-fm-item",
-      attr: { type: "button" },
+      attr: {
+        type: "button",
+        role: "option",
+        id: `${idPrefix}-${index}`,
+        "aria-selected": "false",
+      },
     });
     const row = button.createDiv({ cls: "mermaid-scribe-suggest-row" });
     row.createSpan({ cls: "mermaid-scribe-suggest-label", text: item.label });
@@ -217,17 +259,18 @@ export function openFrontmatterMenu(
   const onScroll = () => closeFrontmatterMenu();
   const onResize = () => closeFrontmatterMenu();
 
-  activeDocument.addEventListener("mousedown", onMouseDown, true);
-  window.addEventListener("keydown", onKeyDown, true);
+  doc.addEventListener("mousedown", onMouseDown, true);
+  win.addEventListener("keydown", onKeyDown, true);
   view.scrollDOM.addEventListener("scroll", onScroll, true);
-  window.addEventListener("resize", onResize);
+  win.addEventListener("resize", onResize);
 
   activeMenu = {
+    view,
     destroy() {
-      activeDocument.removeEventListener("mousedown", onMouseDown, true);
-      window.removeEventListener("keydown", onKeyDown, true);
+      doc.removeEventListener("mousedown", onMouseDown, true);
+      win.removeEventListener("keydown", onKeyDown, true);
       view.scrollDOM.removeEventListener("scroll", onScroll, true);
-      window.removeEventListener("resize", onResize);
+      win.removeEventListener("resize", onResize);
       dom.remove();
     },
   };
@@ -236,13 +279,27 @@ export function openFrontmatterMenu(
   return true;
 }
 
-function matchesTypedPrefix(
-  item: FrontmatterMenuItem,
-  lower: string,
-): boolean {
-  if (item.label.toLowerCase().startsWith(lower)) return true;
-  if (item.insert.toLowerCase().startsWith(lower)) return true;
-  return item.name !== undefined && item.name.toLowerCase().startsWith(lower);
+export function rankMenuItems(
+  items: FrontmatterMenuItem[],
+  query: string,
+): FrontmatterMenuItem[] {
+  const byCandidate = new Map<CompletionCandidate, FrontmatterMenuItem>();
+  const candidates = items.map((item, index) => {
+    const candidate: CompletionCandidate = {
+      label: item.label,
+      insert: item.insert,
+      name: item.name,
+      kind: "keyword",
+      priority: item.priority ?? 50,
+      order: item.order ?? index,
+      matchText: item.matchText,
+    };
+    byCandidate.set(candidate, item);
+    return candidate;
+  });
+  return rankCompletionCandidates(candidates, query, items.length).map(
+    (candidate) => byCandidate.get(candidate)!,
+  );
 }
 
 function reopenFilteredMenu(view: EditorView): void {
@@ -267,15 +324,14 @@ function reopenFilteredMenu(view: EditorView): void {
   }
 
   const typed = state.doc.sliceString(anchor, pos);
-  if (typed !== "" && !/^[A-Za-z_][\w-]*$/.test(typed)) {
+  if (typed !== "" && /[\s,;{}[\]]/.test(typed)) {
     filterSession = null;
     return;
   }
-  const lower = typed.toLowerCase();
   const items =
     typed === ""
       ? session.items
-      : session.items.filter((item) => matchesTypedPrefix(item, lower));
+      : rankMenuItems(session.items, typed);
   if (items.length === 0) return;
 
   openFrontmatterMenu(view, pos, items, {
@@ -297,6 +353,12 @@ export function floatingMenuTypingFilter(): Extension {
     class {
       private wasComposing = false;
       private scheduled = false;
+
+      constructor(private readonly view: EditorView) {}
+
+      destroy(): void {
+        closeFrontmatterMenuFor(this.view);
+      }
 
       update(update: ViewUpdate) {
         const composing = update.view.composing;

@@ -6,14 +6,10 @@ import {
   EditorSuggestTriggerInfo,
   TFile,
 } from "obsidian";
-import { DIAGRAM_TEMPLATES } from "../templates";
 import { extractSymbols, MermaidSymbol } from "../analysis/symbols";
 import {
   DiagramType,
   diagramTypeForCompletion,
-  isArrowApplicable,
-  isKeywordApplicable,
-  isTemplateApplicable,
 } from "../analysis/diagram-type";
 import {
   canonicalQuotePrefix,
@@ -22,9 +18,29 @@ import {
   stripQuotePrefix,
 } from "./mermaid-fence";
 import {
-  ARROWS,
-  KEYWORDS,
+  CompletionCandidate,
+  buildCompletionCandidates,
+  DEFAULT_COMPLETION_LIMIT,
+  rankCompletionCandidates,
+} from "./completion-model";
+import {
+  completionTokenAtEnd,
+  contextBeforeInLines,
+  getCompletionContextState,
+} from "./completion-context";
+import {
+  buildQueryCandidates,
+  isGuardExemptQuery,
+  resolveCompletionQuery,
+} from "./completion-query";
+import {
+  completionDetail,
+  completionDisplayName,
+} from "./completion-present";
+import {
+  applyStyleProperty,
   notePositionItems,
+  openStylePropertyMenu,
   openStyleSymbolMenu,
 } from "./mermaid-completion";
 import {
@@ -33,8 +49,8 @@ import {
   openFrontmatterMenu,
 } from "./frontmatter-menu";
 import {
+  endPositionAfterText,
   getLastFocusedView,
-  KEYWORD_SNIPPETS,
   parseSnippetTemplate,
   setActiveSnippet,
   snippetPositions,
@@ -45,39 +61,34 @@ import {
   findFrontmatterBlock,
   FRONTMATTER_SNIPPET,
 } from "../analysis/frontmatter";
-import {
-  arrowDetail,
-  keywordDetail,
-  symbolKindLabel,
-  t,
-  templateLabel,
-} from "../i18n";
+import { t } from "../i18n";
 import type MermaidScribePlugin from "../main";
 
-export interface MermaidSuggestion {
-  label: string;
-  name?: string;
-  detail?: string;
-  apply?: string;
-  /** VSCode-style snippet template with `${n:text}` placeholders. */
-  snippet?: string;
-  matchText: string;
-  priority: number;
-  order: number;
+export type MermaidSuggestion = CompletionCandidate;
+
+interface FenceContent {
+  /** Quote-stripped content lines. */
+  lines: string[];
+  text: string;
+  symbols?: MermaidSymbol[];
 }
 
-const TRIGGER_WORD_RE = /([A-Za-z_][\w-]*)$/;
-const ARROW_TRIGGER_RE = /([-.=>|<][-.=>|<ox{}]*)$/;
-const FENCE_CACHE_TTL_MS = 1000;
+interface EditorSnapshot {
+  lineCount: number;
+  rawLines: string[];
+  fences: FenceLines[];
+  contents: Map<number, FenceContent>;
+}
 
-const KIND_PRIORITY: Record<string, number> = {
-  node: 10,
-  participant: 10,
-  class: 10,
-  entity: 10,
-  state: 10,
-  subgraph: 12,
-};
+interface ResolvedPosition {
+  snapshot: EditorSnapshot;
+  fence: FenceLines;
+  content: FenceContent;
+  localLine: number;
+  localCh: number;
+  /** Code before the raw cursor position, with the blockquote prefix removed. */
+  localBefore: string;
+}
 
 /**
  * Suggestion popup inside ```mermaid fences in Markdown notes.
@@ -86,16 +97,19 @@ const KIND_PRIORITY: Record<string, number> = {
  * works in both Live Preview and Source mode.
  */
 export class MermaidEditorSuggest extends EditorSuggest<MermaidSuggestion> {
-  private fenceCache: {
-    path: string;
-    lineCount: number;
-    stamp: number;
-    fences: FenceLines[];
-  } | null = null;
+  // Per-editor snapshots, invalidated on real document changes. The previous
+  // path + lineCount + 1s TTL cache could reuse stale document structure when
+  // two edits had the same line count.
+  private readonly snapshots = new WeakMap<Editor, EditorSnapshot>();
 
   constructor(private readonly plugin: MermaidScribePlugin) {
     super(plugin.app);
-    this.limit = 50;
+    this.limit = DEFAULT_COMPLETION_LIMIT;
+    plugin.registerEvent(
+      plugin.app.workspace.on("editor-change", (editor) => {
+        this.snapshots.delete(editor);
+      }),
+    );
   }
 
   override onTrigger(
@@ -111,17 +125,22 @@ export class MermaidEditorSuggest extends EditorSuggest<MermaidSuggestion> {
     // avoid a second stacked suggestion popup.
     if (isFilterSessionActive()) return null;
 
-    const before = editor.getLine(cursor.line).slice(0, cursor.ch);
-    if (before.trimStart().startsWith("%%")) return null;
-    if (!this.findEnclosingFence(editor, file, cursor.line)) return null;
+    const resolved = this.resolveAt(editor, cursor.line, cursor.ch);
+    if (!resolved) return null;
+    const { content, localLine, localCh, localBefore } = resolved;
 
     // Inside the frontmatter block the plugin's own floating menu handles all
     // completion (keys/values); never open a second suggestion popup here.
-    if (this.isInFenceFrontmatter(editor, file, cursor.line)) return null;
+    if (this.isInContentFrontmatter(content, localLine)) return null;
 
     // `---` on the first content line suggests the full config block.
-    const dashMatch = /^-{1,3}$/.exec(before);
-    if (dashMatch && this.isFirstContentLine(editor, cursor.line)) {
+    const dashMatch = /^-{1,3}$/.exec(localBefore);
+    if (
+      dashMatch &&
+      content.lines
+        .slice(0, localLine)
+        .every((line) => line.trim() === "")
+    ) {
       return {
         start: { line: cursor.line, ch: cursor.ch - dashMatch[0].length },
         end: cursor,
@@ -129,142 +148,101 @@ export class MermaidEditorSuggest extends EditorSuggest<MermaidSuggestion> {
       };
     }
 
-    // Skip label/string areas where word completion is noise.
-    // Note: `{` is intentionally not checked because ER crow's-foot notation
-    // (e.g. `||--o{`) contains an unmatched brace.
-    const opens = (before.match(/[[(]/g) ?? []).length;
-    const closes = (before.match(/[\])]/g) ?? []).length;
-    if (opens > closes) return null;
-    if ((before.match(/\|/g) ?? []).length % 2 === 1) return null;
-    if ((before.match(/"/g) ?? []).length % 2 === 1) return null;
+    const diagramType = diagramTypeForCompletion(
+      (index) => content.lines[index] ?? "",
+      content.lines.length - 1,
+      localLine,
+    );
+    const special = resolveCompletionQuery({
+      before: localBefore,
+      diagramType,
+    });
+    if (special) {
+      if (!isGuardExemptQuery(special)) {
+        const contextBefore = contextBeforeInLines(
+          content.lines,
+          localLine,
+          localCh,
+        );
+        if (!getCompletionContextState(contextBefore).allowed) return null;
+      }
+      return {
+        start: { line: cursor.line, ch: cursor.ch - special.query.length },
+        end: cursor,
+        query: special.query,
+      };
+    }
 
-    const word = TRIGGER_WORD_RE.exec(before);
-    const match = word ?? ARROW_TRIGGER_RE.exec(before);
-    if (!match) return null;
+    const contextBefore = contextBeforeInLines(
+      content.lines,
+      localLine,
+      localCh,
+    );
+    if (!getCompletionContextState(contextBefore).allowed) return null;
 
-    const query = match[1];
+    const token = completionTokenAtEnd(localBefore);
+    if (!token) return null;
     return {
-      start: { line: cursor.line, ch: cursor.ch - query.length },
+      start: { line: cursor.line, ch: cursor.ch - token.query.length },
       end: cursor,
-      query,
+      query: token.query,
     };
   }
 
   override getSuggestions(context: EditorSuggestContext): MermaidSuggestion[] {
+    if (!this.plugin.settings.mdCompletionEnabled) return [];
+    const resolved = this.resolveAt(
+      context.editor,
+      context.end.line,
+      context.end.ch,
+    );
+    if (!resolved) return [];
+    const { content, localLine, localBefore } = resolved;
+    const query = context.query;
+    if (this.isInContentFrontmatter(content, localLine)) return [];
+
     if (
-      /^-{1,3}$/.test(context.query) &&
-      this.isFirstContentLine(context.editor, context.start.line)
+      /^-{1,3}$/.test(query) &&
+      content.lines
+        .slice(0, localLine)
+        .every((line) => line.trim() === "")
     ) {
-      return [
-        {
-          label: "---",
-          detail: t("completion.frontmatterSnippet"),
-          apply: FRONTMATTER_SNIPPET,
-          matchText: "---",
-          priority: 0,
-          order: 0,
-        },
-      ];
+      return [this.dashSuggestion()];
     }
 
-    const query = context.query.toLowerCase();
-    const lineText = context.editor.getLine(context.start.line);
-    const before = lineText
-      .slice(0, context.start.ch)
-      .replace(/^(?:[ \t]*>[ \t]?)*/, "");
-    const atLineStart = before.trim() === "";
-
-    const candidates: MermaidSuggestion[] = [];
-    const diagramType = this.getFenceDiagramType(
-      context.editor,
-      context.file,
-      context.start.line,
+    const diagramType = diagramTypeForCompletion(
+      (index) => content.lines[index] ?? "",
+      content.lines.length - 1,
+      localLine,
     );
-
-    if (atLineStart) {
-      DIAGRAM_TEMPLATES.forEach((template, index) => {
-        if (!isTemplateApplicable(template.header, diagramType)) return;
-        const label = templateLabel(template);
-        candidates.push({
-          label: template.header,
-          name: label,
-          detail: t("completion.templateDetail"),
-          apply: `${template.header}\n${template.body}`,
-          matchText: `${label} ${template.label} ${template.header}`.toLowerCase(),
-          priority: 30,
-          order: index,
-        });
+    const special = resolveCompletionQuery({
+      before: localBefore,
+      diagramType,
+    });
+    if (special) {
+      const candidates = buildQueryCandidates(special, {
+        diagramType,
+        symbols: special.kind === "target" ? this.getSymbols(content) : [],
+        includeColorPicker: true,
       });
+      return rankCompletionCandidates(
+        candidates,
+        special.query,
+        this.limit || DEFAULT_COMPLETION_LIMIT,
+      ).map((candidate) => this.present(candidate, diagramType));
     }
 
-    const symbols = this.getFenceSymbols(
-      context.editor,
-      context.file,
-      context.start.line,
-    );
-    const keywordNames = new Set(KEYWORDS);
-    const seen = new Set<string>();
-
-    symbols.forEach((symbol, index) => {
-      if (seen.has(symbol.name) || keywordNames.has(symbol.name)) return;
-      seen.add(symbol.name);
-      candidates.push({
-        label: symbol.name,
-        name: symbol.label,
-        detail: t("completion.symbolDetail", {
-          kind: symbolKindLabel(symbol.kind),
-          line: symbol.line,
-        }),
-        matchText: symbol.name.toLowerCase(),
-        priority: KIND_PRIORITY[symbol.kind] ?? 20,
-        order: index,
-      });
+    const candidates = buildCompletionCandidates({
+      diagramType,
+      symbols: this.getSymbols(content),
+      atLineStart:
+        localBefore.slice(0, localBefore.length - query.length).trim() === "",
     });
-
-    KEYWORDS.forEach((keyword, index) => {
-      if (!isKeywordApplicable(keyword, diagramType)) return;
-      candidates.push({
-        label: keyword,
-        detail: keywordDetail(keyword),
-        snippet: KEYWORD_SNIPPETS[keyword],
-        matchText: keyword.toLowerCase(),
-        priority: 50,
-        order: index,
-      });
-    });
-
-    ARROWS.forEach((arrow, index) => {
-      if (!isArrowApplicable(arrow, diagramType)) return;
-      candidates.push({
-        label: arrow,
-        detail: arrowDetail(arrow, diagramType),
-        matchText: arrow,
-        priority: 40,
-        order: index,
-      });
-    });
-
-    return candidates
-      .map((candidate) => ({
-        candidate,
-        score:
-          candidate.label.toLowerCase().startsWith(query) ||
-          candidate.matchText.startsWith(query)
-            ? 0
-            : 1,
-      }))
-      .filter(
-        ({ candidate, score }) =>
-          score === 0 || candidate.matchText.includes(query),
-      )
-      .sort(
-        (a, b) =>
-          a.score - b.score ||
-          a.candidate.priority - b.candidate.priority ||
-          a.candidate.order - b.candidate.order,
-      )
-      .map(({ candidate }) => candidate)
-      .slice(0, this.limit);
+    return rankCompletionCandidates(
+      candidates,
+      query,
+      this.limit || DEFAULT_COMPLETION_LIMIT,
+    ).map((candidate) => this.present(candidate, diagramType));
   }
 
   override renderSuggestion(value: MermaidSuggestion, el: HTMLElement): void {
@@ -286,12 +264,73 @@ export class MermaidEditorSuggest extends EditorSuggest<MermaidSuggestion> {
     const context = this.context;
     if (!context) return;
 
-    let insert = value.apply ?? value.label;
+    let insert = value.insert || value.label;
+
+    if (value.group === "style-property" && value.styleProperty) {
+      const view = getLastFocusedView();
+      if (!view) return;
+      const line = view.state.doc.line(
+        Math.min(context.start.line + 1, view.state.doc.lines),
+      );
+      applyStyleProperty(
+        view,
+        line.from + context.start.ch,
+        line.from + context.end.ch,
+        value.styleProperty,
+        this.plugin.app,
+      );
+      return;
+    }
+
+    if (value.group === "color-picker" && value.styleProperty) {
+      const view = getLastFocusedView();
+      if (!view) return;
+      const line = view.state.doc.line(
+        Math.min(context.start.line + 1, view.state.doc.lines),
+      );
+      const property = value.styleProperty;
+      openColorMenu({
+        app: this.plugin.app,
+        view,
+        pos: line.from + context.start.ch,
+        format: "hex",
+        mode: "full",
+        replaceRange: {
+          from: line.from + context.start.ch,
+          to: line.from + context.end.ch,
+        },
+        onPicked: (nextPos) => {
+          openStylePropertyMenu(view, nextPos, this.plugin.app, [property.name]);
+        },
+      });
+      return;
+    }
+
+    if (value.group === "style-value" && value.styleProperty) {
+      const view = getLastFocusedView();
+      if (!view) return;
+      const line = view.state.doc.line(
+        Math.min(context.start.line + 1, view.state.doc.lines),
+      );
+      const from = line.from + context.start.ch;
+      const to = line.from + context.end.ch;
+      view.dispatch({
+        changes: { from, to, insert },
+        selection: { anchor: from + insert.length },
+      });
+      view.focus();
+      openStylePropertyMenu(
+        view,
+        from + insert.length,
+        this.plugin.app,
+        [value.styleProperty.name],
+      );
+      return;
+    }
 
     if (insert.includes("\n")) {
       const fence = this.findEnclosingFence(
         context.editor,
-        context.file,
         context.start.line,
       );
       const depth = fence?.quoteDepth ?? 0;
@@ -299,8 +338,12 @@ export class MermaidEditorSuggest extends EditorSuggest<MermaidSuggestion> {
         const prefix = canonicalQuotePrefix(depth);
         insert = insert
           .split("\n")
-          .map((line) =>
-            line.length > 0 ? `${prefix}${line}` : prefix.trimEnd(),
+          .map((line, index) =>
+            index === 0
+              ? line
+              : line.length > 0
+                ? `${prefix}${line}`
+                : prefix.trimEnd(),
           )
           .join("\n");
       }
@@ -310,7 +353,7 @@ export class MermaidEditorSuggest extends EditorSuggest<MermaidSuggestion> {
     // editor API + the plugin's floating menus):
     //   rect → `rect rgba(` and the color components menu
     //   note → `note ` and the placement menu (over / right of / left of)
-    if (value.label === "rect") {
+    if (value.action === "rect") {
       const text = "rect rgba(";
       context.editor.replaceRange(text, context.start, context.end);
       const caret = {
@@ -334,10 +377,9 @@ export class MermaidEditorSuggest extends EditorSuggest<MermaidSuggestion> {
       return;
     }
 
-    if (value.label === "note") {
-      const diagramType = this.getFenceDiagramType(
+    if (value.action === "note") {
+      const diagramType = this.getDiagramTypeAt(
         context.editor,
-        context.file,
         context.start.line,
       );
       const text = "note ";
@@ -365,7 +407,7 @@ export class MermaidEditorSuggest extends EditorSuggest<MermaidSuggestion> {
       return;
     }
 
-    if (value.label === "style") {
+    if (value.action === "style") {
       const text = "style ";
       context.editor.replaceRange(text, context.start, context.end);
       const caret = {
@@ -392,7 +434,12 @@ export class MermaidEditorSuggest extends EditorSuggest<MermaidSuggestion> {
       );
       context.editor.replaceRange(parsed.text, context.start, context.end);
       const slots = snippetPositions(context.start, parsed);
-      setActiveSnippet(slots, getLastFocusedView());
+      const view = getLastFocusedView();
+      setActiveSnippet(
+        slots,
+        view,
+        endPositionAfterText(context.start, parsed.text),
+      );
       if (slots[0]) {
         context.editor.setSelection(
           { line: slots[0].line, ch: slots[0].ch },
@@ -405,115 +452,150 @@ export class MermaidEditorSuggest extends EditorSuggest<MermaidSuggestion> {
     context.editor.replaceRange(insert, context.start, context.end);
   }
 
-  /**
-   * Resolves the frontmatter block inside the mermaid fence that contains
-   * the cursor. In notes the document is the whole note, so the `---` block
-   * only exists relative to the fence content.
-   */
-  /** Whether the cursor sits inside the frontmatter block of its fence. */
-  private isInFenceFrontmatter(
-    editor: Editor,
-    file: TFile | null,
-    line: number,
+  private dashSuggestion(): MermaidSuggestion {
+    return {
+      label: "---",
+      insert: FRONTMATTER_SNIPPET,
+      detail: t("completion.frontmatterSnippet"),
+      kind: "keyword",
+      priority: 0,
+      order: 0,
+      matchText: "---",
+    };
+  }
+
+  private present(
+    candidate: MermaidSuggestion,
+    diagramType: DiagramType | null,
+  ): MermaidSuggestion {
+    return {
+      ...candidate,
+      label:
+        candidate.group === "color-picker"
+          ? t("color.moreColors")
+          : candidate.label,
+      name: completionDisplayName(candidate),
+      detail: completionDetail(candidate, diagramType),
+    };
+  }
+
+  private isInContentFrontmatter(
+    content: FenceContent,
+    localLine: number,
   ): boolean {
-    const fences = this.getFences(editor, file);
-    const fence = fences.find(
-      (item) => line >= item.contentStartLine && line <= item.contentEndLine,
+    const block = findFrontmatterBlock(
+      (index) => content.lines[index] ?? "",
+      content.lines.length - 1,
     );
-    if (!fence) return false;
-
-    const count = fence.contentEndLine - fence.contentStartLine + 1;
-    const localLine = line - fence.contentStartLine;
-    const getLocalLine = (index: number) =>
-      stripQuotePrefix(
-        editor.getLine(fence.contentStartLine + index),
-        fence.quoteDepth,
-      ).rest;
-
-    const block = findFrontmatterBlock(getLocalLine, count - 1);
     return (
       !!block &&
       localLine > block.start &&
-      (block.end === null || localLine < block.end)
+      (block.end === null || localLine <= block.end)
     );
   }
 
-  private isFirstContentLine(editor: Editor, line: number): boolean {
-    for (let i = 0; i < line; i++) {
-      if (editor.getLine(i).trim() !== "") return false;
-    }
-    return true;
-  }
-
-  private getFences(editor: Editor, file: TFile | null): FenceLines[] {
-    const path = file?.path ?? "";
+  private getSnapshot(editor: Editor, line: number): EditorSnapshot {
+    const cached = this.snapshots.get(editor);
     const lineCount = editor.lineCount();
-    const now = Date.now();
-    const cached = this.fenceCache;
-
     if (
       cached &&
-      cached.path === path &&
       cached.lineCount === lineCount &&
-      now - cached.stamp < FENCE_CACHE_TTL_MS
+      cached.rawLines[line] === editor.getLine(line)
     ) {
-      return cached.fences;
+      return cached;
     }
+
+    const rawLines: string[] = [];
+    for (let i = 0; i < lineCount; i++) rawLines.push(editor.getLine(i));
+    const snapshot: EditorSnapshot = {
+      lineCount,
+      rawLines,
+      fences: scanMermaidFences(rawLines),
+      contents: new Map(),
+    };
+    this.snapshots.set(editor, snapshot);
+    return snapshot;
+  }
+
+  private getFenceContent(
+    snapshot: EditorSnapshot,
+    fence: FenceLines,
+  ): FenceContent {
+    const cached = snapshot.contents.get(fence.startLine);
+    if (cached) return cached;
 
     const lines: string[] = [];
-    for (let i = 0; i < lineCount; i++) {
-      lines.push(editor.getLine(i));
+    for (
+      let i = fence.contentStartLine;
+      i <= fence.contentEndLine;
+      i++
+    ) {
+      lines.push(
+        stripQuotePrefix(snapshot.rawLines[i], fence.quoteDepth).rest,
+      );
     }
+    const content: FenceContent = { lines, text: lines.join("\n") };
+    snapshot.contents.set(fence.startLine, content);
+    return content;
+  }
 
-    const fences = scanMermaidFences(lines);
-    this.fenceCache = { path, lineCount, stamp: now, fences };
-    return fences;
+  private getSymbols(content: FenceContent): MermaidSymbol[] {
+    if (!content.symbols) content.symbols = extractSymbols(content.text);
+    return content.symbols;
   }
 
   private findEnclosingFence(
     editor: Editor,
-    file: TFile | null,
     line: number,
   ): FenceLines | null {
+    const snapshot = this.getSnapshot(editor, line);
     return (
-      this.getFences(editor, file).find(
+      snapshot.fences.find(
         (fence) =>
           line >= fence.contentStartLine && line <= fence.contentEndLine,
       ) ?? null
     );
   }
 
-  private getFenceSymbols(
+  private resolveAt(
     editor: Editor,
-    file: TFile | null,
     line: number,
-  ): MermaidSymbol[] {
-    const fence = this.findEnclosingFence(editor, file, line);
-    if (!fence) return [];
-
-    const lines: string[] = [];
-    for (let i = fence.contentStartLine; i <= fence.contentEndLine; i++) {
-      lines.push(stripQuotePrefix(editor.getLine(i), fence.quoteDepth).rest);
-    }
-    return extractSymbols(lines.join("\n"));
-  }
-
-  private getFenceDiagramType(
-    editor: Editor,
-    file: TFile | null,
-    line: number,
-  ): DiagramType | null {
-    const fence = this.findEnclosingFence(editor, file, line);
+    ch: number,
+  ): ResolvedPosition | null {
+    const snapshot = this.getSnapshot(editor, line);
+    const fence = snapshot.fences.find(
+      (item) => line >= item.contentStartLine && line <= item.contentEndLine,
+    );
     if (!fence) return null;
 
-    const lines: string[] = [];
-    for (let i = fence.contentStartLine; i <= fence.contentEndLine; i++) {
-      lines.push(stripQuotePrefix(editor.getLine(i), fence.quoteDepth).rest);
-    }
+    const content = this.getFenceContent(snapshot, fence);
+    const localLine = line - fence.contentStartLine;
+    const rawLine = snapshot.rawLines[line] ?? "";
+    const stripped = stripQuotePrefix(rawLine, fence.quoteDepth);
+    const localCh = Math.max(
+      0,
+      Math.min(stripped.rest.length, ch - stripped.prefix.length),
+    );
+    return {
+      snapshot,
+      fence,
+      content,
+      localLine,
+      localCh,
+      localBefore: stripped.rest.slice(0, localCh),
+    };
+  }
+
+  private getDiagramTypeAt(
+    editor: Editor,
+    line: number,
+  ): DiagramType | null {
+    const resolved = this.resolveAt(editor, line, editor.getLine(line).length);
+    if (!resolved) return null;
     return diagramTypeForCompletion(
-      (index) => lines[index] ?? "",
-      lines.length - 1,
-      line - fence.contentStartLine,
+      (index) => resolved.content.lines[index] ?? "",
+      resolved.content.lines.length - 1,
+      resolved.localLine,
     );
   }
 }

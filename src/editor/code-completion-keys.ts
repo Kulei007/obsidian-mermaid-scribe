@@ -12,34 +12,46 @@ import { findFrontmatterBlock } from "../analysis/frontmatter";
 import { extractSymbols } from "../analysis/symbols";
 import {
   diagramTypeForCompletion,
-  isArrowApplicable,
-  isKeywordApplicable,
-  isTemplateApplicable,
+  findDiagramHeader,
 } from "../analysis/diagram-type";
-import { DIAGRAM_TEMPLATES } from "../templates";
-import {
-  arrowDetail,
-  keywordDetail,
-  symbolKindLabel,
-  t,
-  templateLabel,
-} from "../i18n";
+import { t } from "../i18n";
 import { isInFenceFrontmatterBlock } from "./fence-frontmatter";
 import type { App } from "obsidian";
 import { FrontmatterMenuItem, openFrontmatterMenu } from "./frontmatter-menu";
 import {
-  ARROWS,
+  applyStyleProperty,
   insertNoteMenu,
   insertRectColor,
-  KEYWORDS,
+  openStylePropertyMenu,
   openStyleSymbolMenu,
 } from "./mermaid-completion";
-import { handleSnippetTab, KEYWORD_SNIPPETS } from "./snippets";
+import { handleSnippetTab } from "./snippets";
 import {
   canonicalQuotePrefix,
   getCachedMermaidFences,
   stripQuotePrefix,
 } from "./mermaid-fence";
+import {
+  buildCompletionCandidates,
+  CompletionCandidate,
+  rankCompletionCandidates,
+} from "./completion-model";
+import {
+  completionTokenAtEnd,
+  contextBeforeInLines,
+  isCompletionContextAllowed,
+} from "./completion-context";
+import {
+  buildQueryCandidates,
+  isGuardExemptQuery,
+  resolveCompletionQuery,
+  type CompletionQuery,
+} from "./completion-query";
+import {
+  completionDetail,
+  completionDisplayName,
+} from "./completion-present";
+import { openColorMenu } from "./color-menu";
 
 function inDocumentFrontmatter(doc: Text, pos: number): boolean {
   const lineIndex = doc.lineAt(pos).number - 1;
@@ -50,8 +62,91 @@ function inDocumentFrontmatter(doc: Text, pos: number): boolean {
   return (
     !!block &&
     lineIndex > block.start &&
-    (block.end === null || lineIndex < block.end)
+    (block.end === null || lineIndex <= block.end)
   );
+}
+
+/** Shared code-completion candidates at the cursor (cursor is after the token). */
+function allowedAt(view: EditorView, pos: number): boolean {
+  const doc = view.state.doc;
+  const line = doc.lineAt(pos);
+  const fence = getCachedMermaidFences(doc).find(
+    (item) => pos >= item.contentFrom && pos <= item.contentTo,
+  );
+  if (!fence) return false;
+
+  const lines: string[] = [];
+  for (let i = fence.contentStartLine; i <= fence.contentEndLine; i++) {
+    lines.push(stripQuotePrefix(doc.line(i + 1).text, fence.quoteDepth).rest);
+  }
+  const stripped = stripQuotePrefix(line.text, fence.quoteDepth);
+  const localLine = line.number - 1 - fence.contentStartLine;
+  const localCh = Math.max(
+    0,
+    Math.min(stripped.rest.length, pos - line.from - stripped.prefix.length),
+  );
+  return isCompletionContextAllowed(
+    contextBeforeInLines(lines, localLine, localCh),
+  );
+}
+
+/** Context guard for the `.mmd` editor (no fence: the whole file is Mermaid). */
+function allowedInDocument(view: EditorView, pos: number): boolean {
+  const doc = view.state.doc;
+  const line = doc.lineAt(pos);
+  const lastLine = line.number - 1;
+  const header = findDiagramHeader(
+    (index) => doc.line(index + 1).text,
+    lastLine,
+  );
+  const startLine = header ? header.line : 0;
+  const lines: string[] = [];
+  for (let i = startLine; i <= lastLine; i++) {
+    lines.push(doc.line(i + 1).text);
+  }
+  return isCompletionContextAllowed(
+    contextBeforeInLines(lines, lastLine - startLine, pos - line.from),
+  );
+}
+
+function resolveSpecialAt(
+  view: EditorView,
+  pos: number,
+  scopedToFence: boolean,
+): CompletionQuery | null {
+  const doc = view.state.doc;
+  const line = doc.lineAt(pos);
+  if (!scopedToFence) {
+    const localBefore = line.text.slice(0, pos - line.from);
+    const diagramType = diagramTypeForCompletion(
+      (index) => doc.line(index + 1).text,
+      doc.lines - 1,
+      line.number - 1,
+    );
+    return resolveCompletionQuery({ before: localBefore, diagramType });
+  }
+  const fences = getCachedMermaidFences(doc);
+  const fence = fences.find(
+    (item) => pos >= item.contentFrom && pos <= item.contentTo,
+  );
+  if (!fence) return null;
+  const lines: string[] = [];
+  for (let i = fence.contentStartLine; i <= fence.contentEndLine; i++) {
+    lines.push(stripQuotePrefix(doc.line(i + 1).text, fence.quoteDepth).rest);
+  }
+  const stripped = stripQuotePrefix(line.text, fence.quoteDepth);
+  const localLine = line.number - 1 - fence.contentStartLine;
+  const localCh = Math.max(
+    0,
+    Math.min(stripped.rest.length, pos - line.from - stripped.prefix.length),
+  );
+  const localBefore = stripped.rest.slice(0, localCh);
+  const diagramType = diagramTypeForCompletion(
+    (index) => lines[index] ?? "",
+    lines.length - 1,
+    localLine,
+  );
+  return resolveCompletionQuery({ before: localBefore, diagramType });
 }
 
 /** Keyword/symbol/arrow/template candidates for the floating menu. */
@@ -59,18 +154,20 @@ function floatingItems(
   view: EditorView,
   pos: number,
   app: App,
-): FrontmatterMenuItem[] {
+): { items: FrontmatterMenuItem[]; replaceBefore: number } {
   const doc = view.state.doc;
   const fence = getCachedMermaidFences(doc).find(
     (item) => pos >= item.contentFrom && pos <= item.contentTo,
   );
-  if (!fence) return [];
+  if (!fence) return { items: [], replaceBefore: 0 };
 
   const line = doc.lineAt(pos);
-  const { prefix } = stripQuotePrefix(line.text, fence.quoteDepth);
-  const atLineStart = line.text.slice(prefix.length, pos - line.from).trim() === "";
-
-  const items: FrontmatterMenuItem[] = [];
+  const { prefix, rest } = stripQuotePrefix(line.text, fence.quoteDepth);
+  const localCh = Math.max(
+    0,
+    Math.min(rest.length, pos - line.from - prefix.length),
+  );
+  const localBefore = rest.slice(0, localCh);
 
   const lines: string[] = [];
   for (let i = fence.contentStartLine; i <= fence.contentEndLine; i++) {
@@ -81,100 +178,125 @@ function floatingItems(
     lines.length - 1,
     line.number - 1 - fence.contentStartLine,
   );
-  const keywordNames = new Set(KEYWORDS);
-  const seen = new Set<string>();
-  for (const symbol of extractSymbols(lines.join("\n"))) {
-    if (symbol.kind === "member") continue;
-    if (seen.has(symbol.name) || keywordNames.has(symbol.name)) continue;
-    seen.add(symbol.name);
-    items.push({
-      label: symbol.name,
-      insert: symbol.name,
-      name: symbol.label,
-      detail: t("completion.symbolDetail", {
-        kind: symbolKindLabel(symbol.kind),
-        line: symbol.line,
-      }),
+  const quote = canonicalQuotePrefix(fence.quoteDepth);
+  const special = resolveCompletionQuery({
+    before: localBefore,
+    diagramType,
+  });
+  let ranked: CompletionCandidate[];
+  let replaceBefore: number;
+  if (special) {
+    const candidates = buildQueryCandidates(special, {
+      diagramType,
+      symbols:
+        special.kind === "target" ? extractSymbols(lines.join("\n")) : [],
+      includeColorPicker: true,
     });
+    ranked = rankCompletionCandidates(candidates, special.query);
+    replaceBefore = localBefore.length - special.fromOffset;
+  } else {
+    const token = completionTokenAtEnd(localBefore);
+    const candidates = buildCompletionCandidates({
+      diagramType,
+      symbols: extractSymbols(lines.join("\n")),
+      atLineStart:
+        localBefore.slice(0, localBefore.length - (token?.query.length ?? 0))
+          .trim() === "",
+    });
+    ranked = rankCompletionCandidates(candidates, token?.query ?? "");
+    replaceBefore = token?.query.length ?? 0;
   }
+  return {
+    items: ranked.map((candidate) =>
+      toFloatingItem(candidate, diagramType, fence.quoteDepth, quote, app),
+    ),
+    replaceBefore,
+  };
+}
 
-  KEYWORDS.forEach((keyword) => {
-    if (!isKeywordApplicable(keyword, diagramType)) return;
-    if (keyword === "note") {
-      items.push({
-        label: keyword,
-        insert: keyword,
-        detail: keywordDetail(keyword),
-        run: (targetView, targetPos) => insertNoteMenu(targetView, targetPos),
-      });
-      return;
-    }
-    if (keyword === "rect") {
-      items.push({
-        label: keyword,
-        insert: keyword,
-        detail: keywordDetail(keyword),
-        run: (targetView, targetPos) =>
-          insertRectColor(targetView, targetPos, app),
-      });
-      return;
-    }
-    if (keyword === "style") {
-      items.push({
-        label: keyword,
-        insert: keyword,
-        detail: keywordDetail(keyword),
-        run: (targetView, targetPos) => {
-          const text = "style ";
-          targetView.dispatch({
-            changes: { from: targetPos, insert: text },
-            selection: { anchor: targetPos + text.length },
-          });
-          targetView.focus();
-          openStyleSymbolMenu(targetView, targetPos + text.length, app);
+function toFloatingItem(
+  candidate: CompletionCandidate,
+  diagramType: ReturnType<typeof diagramTypeForCompletion>,
+  quoteDepth: number,
+  quote: string,
+  app: App,
+): FrontmatterMenuItem {
+  let insert = candidate.insert;
+  if (candidate.kind === "template" && quoteDepth > 0) {
+    insert = insert
+      .split("\n")
+      .map((text, index) =>
+        index === 0
+          ? text
+          : text.length > 0
+            ? `${quote}${text}`
+            : quote.trimEnd(),
+      )
+      .join("\n");
+  }
+  const item: FrontmatterMenuItem = {
+    label:
+      candidate.group === "color-picker"
+        ? t("color.moreColors")
+        : candidate.label,
+    insert,
+    name: completionDisplayName(candidate),
+    detail: completionDetail(candidate, diagramType),
+    snippet: candidate.snippet,
+    matchText: candidate.matchText,
+    priority: candidate.priority,
+    order: candidate.order,
+  };
+
+  if (candidate.group === "style-property" && candidate.styleProperty) {
+    const property = candidate.styleProperty;
+    item.run = (targetView, targetPos) => {
+      applyStyleProperty(targetView, targetPos, targetPos, property, app);
+    };
+  } else if (candidate.group === "color-picker" && candidate.styleProperty) {
+    const property = candidate.styleProperty;
+    item.run = (targetView, targetPos) => {
+      openColorMenu({
+        app,
+        view: targetView,
+        pos: targetPos,
+        format: "hex",
+        mode: "full",
+        onPicked: (nextPos) => {
+          openStylePropertyMenu(targetView, nextPos, app, [property.name]);
         },
       });
-      return;
-    }
-    items.push({
-      label: keyword,
-      insert: keyword,
-      detail: keywordDetail(keyword),
-      snippet: KEYWORD_SNIPPETS[keyword],
-    });
-  });
-  ARROWS.forEach((arrow) => {
-    if (!isArrowApplicable(arrow, diagramType)) return;
-    items.push({
-      label: arrow,
-      insert: arrow,
-      detail: arrowDetail(arrow, diagramType),
-    });
-  });
-
-  // Templates go last so a quick Enter accept picks a word, not a template.
-  if (atLineStart) {
-    const quote = canonicalQuotePrefix(fence.quoteDepth);
-    for (const template of DIAGRAM_TEMPLATES) {
-      if (!isTemplateApplicable(template.header, diagramType)) continue;
-      const block = `${template.header}\n${template.body}`;
-      const insert =
-        fence.quoteDepth > 0
-          ? block
-              .split("\n")
-              .map((text) => (text.length > 0 ? `${quote}${text}` : quote.trimEnd()))
-              .join("\n")
-          : block;
-      items.push({
-        label: template.header,
-        insert,
-        name: templateLabel(template),
-        detail: t("completion.templateDetail"),
+    };
+  } else if (candidate.group === "style-value" && candidate.styleProperty) {
+    const property = candidate.styleProperty;
+    const text = candidate.insert;
+    item.run = (targetView, targetPos) => {
+      targetView.dispatch({
+        changes: { from: targetPos, insert: text },
+        selection: { anchor: targetPos + text.length },
       });
-    }
+      targetView.focus();
+      openStylePropertyMenu(targetView, targetPos + text.length, app, [
+        property.name,
+      ]);
+    };
+  } else if (candidate.action === "note") {
+    item.run = (targetView, targetPos) => insertNoteMenu(targetView, targetPos);
+  } else if (candidate.action === "rect") {
+    item.run = (targetView, targetPos) =>
+      insertRectColor(targetView, targetPos, app);
+  } else if (candidate.action === "style") {
+    item.run = (targetView, targetPos) => {
+      const text = "style ";
+      targetView.dispatch({
+        changes: { from: targetPos, insert: text },
+        selection: { anchor: targetPos + text.length },
+      });
+      targetView.focus();
+      openStyleSymbolMenu(targetView, targetPos + text.length, app);
+    };
   }
-
-  return items;
+  return item;
 }
 
 /**
@@ -188,6 +310,7 @@ export function createCodeCompletionKeys(
   app: App,
   inMermaid: (view: EditorView, pos: number) => boolean,
   scopedToFence: boolean,
+  completionEnabled: () => boolean = () => true,
 ): Extension {
   // Popup opened by a completion trigger key (Tab / Enter / Space / `:`):
   // Tab only asks for candidates; a following Tab must not silently accept
@@ -202,6 +325,7 @@ export function createCodeCompletionKeys(
   };
 
   const eligible = (view: EditorView, allowActivePopup: boolean): boolean => {
+    if (!completionEnabled()) return false;
     const selection = view.state.selection.main;
     if (!selection.empty) return false;
     if (view.composing) return false;
@@ -211,6 +335,14 @@ export function createCodeCompletionKeys(
 
     const pos = selection.from;
     if (!inMermaid(view, pos)) return false;
+    const special = resolveSpecialAt(view, pos, scopedToFence);
+    if (!special || !isGuardExemptQuery(special)) {
+      if (scopedToFence) {
+        if (!allowedAt(view, pos)) return false;
+      } else if (!allowedInDocument(view, pos)) {
+        return false;
+      }
+    }
     return scopedToFence
       ? !isInFenceFrontmatterBlock(view.state, pos)
       : !inDocumentFrontmatter(view.state.doc, pos);
@@ -250,14 +382,19 @@ export function createCodeCompletionKeys(
   };
 
   const fire = (view: EditorView): void => {
+    if (!completionEnabled()) return;
     if (!scopedToFence) {
       startCompletion(view);
       return;
     }
     const pos = view.state.selection.main.from;
-    const items = floatingItems(view, pos, app);
+    const { items, replaceBefore } = floatingItems(view, pos, app);
     if (items.length > 0) {
-      openFrontmatterMenu(view, pos, items, { filterable: true });
+      openFrontmatterMenu(view, pos, items, {
+        filterable: true,
+        replaceBefore,
+        filterAnchor: pos - replaceBefore,
+      });
     }
   };
 
