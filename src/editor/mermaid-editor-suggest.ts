@@ -57,6 +57,7 @@ import {
   withLineAffinity,
 } from "./snippets";
 import { openColorMenu } from "./color-menu";
+import { insertRectBlockEnd } from "./rect-block";
 import {
   findFrontmatterBlock,
   FRONTMATTER_SNIPPET,
@@ -372,6 +373,9 @@ export class MermaidEditorSuggest extends EditorSuggest<MermaidSuggestion> {
           pos: line.from + caret.ch,
           format: "rgba",
           mode: "components",
+          onPicked: (nextPos) => {
+            insertRectBlockEnd(view, nextPos);
+          },
         });
       }
       return;

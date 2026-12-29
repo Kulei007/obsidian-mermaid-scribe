@@ -67,6 +67,10 @@ import {
 } from "./release-notes";
 import { UpdateNotesService } from "./update-notes-service";
 import { showUpdateNotice } from "./update-notice";
+import {
+  closeRectBlockInEditor,
+  isRectColorOpening,
+} from "./editor/rect-block";
 
 const MMD_EXTENSIONS = ["mmd", "mermaid"];
 
@@ -622,13 +626,14 @@ export default class MermaidScribePlugin extends Plugin {
       return;
     }
 
-    const format = detectColorFormat(
-      editor.getLine(cursor.line).slice(0, cursor.ch),
-    );
+    const before = editor.getLine(cursor.line).slice(0, cursor.ch);
+    const format = detectColorFormat(before);
+    const finishRect = isRectColorOpening(before);
 
     new ColorPickerModal(this.app, editor.getSelection(), (hex, alpha) => {
       const effective = alpha !== undefined && alpha < 1 ? "rgba" : format;
       editor.replaceSelection(formatColor(hex, effective, alpha ?? 1));
+      if (finishRect) closeRectBlockInEditor(editor);
     }).open();
   }
 

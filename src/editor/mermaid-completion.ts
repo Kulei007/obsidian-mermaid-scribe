@@ -54,6 +54,7 @@ import {
   parseSnippetTemplate,
   snippetCompletionWithIndent,
 } from "./snippets";
+import { insertRectBlockEnd } from "./rect-block";
 
 export { ARROWS, KEYWORDS } from "./completion-model";
 
@@ -238,6 +239,9 @@ export function insertRectColor(view: EditorView, pos: number, app?: App): void 
       pos: pos + text.length,
       format: "rgba",
       mode: "components",
+      onPicked: (nextPos) => {
+        insertRectBlockEnd(view, nextPos);
+      },
     });
   }
 }
@@ -286,6 +290,9 @@ function rectOption(app?: App): Completion {
           pos: from + text.length,
           format: "rgba",
           mode: "components",
+          onPicked: (nextPos) => {
+            insertRectBlockEnd(view, nextPos);
+          },
         });
       }
     },

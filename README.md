@@ -71,7 +71,9 @@ vault.
   the parenthesis and opens the same menu for the numeric components (the
   closing `)` is added automatically). Insertion is format-aware: on `rect`
   lines or inside `rgb(` / `rgba(` it writes `rgb(r, g, b)` /
-  `rgba(r, g, b, 1)`; elsewhere hex. The picker accepts hex, `rgb()` /
+  `rgba(r, g, b, 1)`; elsewhere hex. Picking a color for a newly opened
+  `rect` also closes it with a same-indent `end` and leaves an empty content
+  line ready for typing. The picker accepts hex, `rgb()` /
   `rgba()` or bare components. Also available from the `.mmd` toolbar and
   the `Insert Mermaid color` command.
 - **Embeds** — `![[diagram.mmd]]` renders in Live Preview and reading view,

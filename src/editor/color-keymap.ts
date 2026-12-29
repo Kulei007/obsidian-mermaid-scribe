@@ -6,6 +6,7 @@ import { openColorMenu } from "./color-menu";
 import { isInFrontmatterAt } from "./frontmatter-tab";
 import { ColorFormat, detectColorFormat } from "../colors";
 import type MermaidScribePlugin from "../main";
+import { insertRectBlockEnd, isRectColorOpening } from "./rect-block";
 
 /**
  * Unified color entry for mermaid code in both Markdown notes and `.mmd`
@@ -30,9 +31,9 @@ export function createColorKeymap(
           if (!inMermaid(view, pos)) return false;
 
           const line = view.state.doc.lineAt(pos);
-          const format = detectColorFormat(
-            line.text.slice(0, pos - line.from),
-          );
+          const before = line.text.slice(0, pos - line.from);
+          const format = detectColorFormat(before);
+          const finishRect = isRectColorOpening(before);
 
           // The completion popup may still be open from typing: close it so
           // the color menu is not stacked on top of a second window.
@@ -45,6 +46,11 @@ export function createColorKeymap(
             mode: "full",
             showManualHash: format === "hex",
             quote: format === "hex" && isInFrontmatterAt(view, pos, scopedToFence),
+            onPicked: finishRect
+              ? (nextPos) => {
+                  insertRectBlockEnd(view, nextPos);
+                }
+              : undefined,
           });
           return true;
         },
@@ -65,6 +71,7 @@ export function createColorKeymap(
           if (!match) return false;
 
           const format: ColorFormat = /^rgba$/i.test(match[1]) ? "rgba" : "rgb";
+          const finishRect = isRectColorOpening(`${before}(`);
           view.dispatch({
             changes: { from: pos, insert: "(" },
             selection: { anchor: pos + 1 },
@@ -76,6 +83,11 @@ export function createColorKeymap(
             pos: pos + 1,
             format,
             mode: "components",
+            onPicked: finishRect
+              ? (nextPos) => {
+                  insertRectBlockEnd(view, nextPos);
+                }
+              : undefined,
           });
           return true;
         },
