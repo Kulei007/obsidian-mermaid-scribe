@@ -23,7 +23,6 @@ export interface CopyControlHandle {
   destroy(): void;
 }
 
-const SVG_NS = "http://www.w3.org/2000/svg";
 const FORMATS: readonly CopyFormat[] = ["png", "svg"];
 const ICON_PATHS = {
   copy: [
@@ -40,22 +39,22 @@ function appendIcon(
   paths: readonly string[],
   size: number,
 ): void {
-  const svg = parent.ownerDocument.createElementNS(SVG_NS, "svg");
-  svg.setAttribute("viewBox", "0 0 24 24");
-  svg.setAttribute("width", String(size));
-  svg.setAttribute("height", String(size));
-  svg.setAttribute("fill", "none");
-  svg.setAttribute("stroke", "currentColor");
-  svg.setAttribute("stroke-width", "2");
-  svg.setAttribute("stroke-linecap", "round");
-  svg.setAttribute("stroke-linejoin", "round");
-  svg.setAttribute("aria-hidden", "true");
+  const svg = parent.createSvg("svg", {
+    attr: {
+      viewBox: "0 0 24 24",
+      width: String(size),
+      height: String(size),
+      fill: "none",
+      stroke: "currentColor",
+      "stroke-width": "2",
+      "stroke-linecap": "round",
+      "stroke-linejoin": "round",
+      "aria-hidden": "true",
+    },
+  });
   for (const d of paths) {
-    const path = parent.ownerDocument.createElementNS(SVG_NS, "path");
-    path.setAttribute("d", d);
-    svg.appendChild(path);
+    svg.createSvg("path", { attr: { d } });
   }
-  parent.appendChild(svg);
 }
 
 function formatName(format: CopyFormat): string {
@@ -82,35 +81,34 @@ export function createCopyControl(
   const variant = options.variant ?? "preview";
   const preserveTriggerFocus = options.preserveTriggerFocus === true;
 
-  const root = doc.createElement("div");
-  root.className = "mermaid-scribe-copy-control";
+  const root = options.parent.createDiv({
+    cls: "mermaid-scribe-copy-control",
+  });
   if (variant === "fullscreen") root.classList.add("is-fullscreen");
   root.dataset.state = "idle";
   root.setAttribute("role", "group");
   root.setAttribute("aria-label", t("copy.button"));
 
-  const mainBtn = doc.createElement("button");
+  const mainBtn = root.createEl("button", {
+    cls: "mermaid-scribe-copy-main",
+  });
   mainBtn.type = "button";
-  mainBtn.className = "mermaid-scribe-copy-main";
-  const iconEl = doc.createElement("span");
-  iconEl.className = "mermaid-scribe-copy-icon";
+  const iconEl = mainBtn.createSpan({ cls: "mermaid-scribe-copy-icon" });
   iconEl.setAttribute("aria-hidden", "true");
-  mainBtn.appendChild(iconEl);
 
-  const toggleBtn = doc.createElement("button");
+  const toggleBtn = root.createEl("button", {
+    cls: "mermaid-scribe-copy-toggle",
+  });
   toggleBtn.type = "button";
-  toggleBtn.className = "mermaid-scribe-copy-toggle";
   toggleBtn.setAttribute("aria-label", t("copy.menuLabel"));
   toggleBtn.setAttribute("title", t("copy.menuLabel"));
   toggleBtn.setAttribute("aria-haspopup", "menu");
   toggleBtn.setAttribute("aria-expanded", "false");
   appendIcon(toggleBtn, ICON_PATHS.chevron, 12);
 
-  root.append(mainBtn, toggleBtn);
-  options.parent.appendChild(root);
-
-  const menu = doc.createElement("div");
-  menu.className = "mermaid-scribe-copy-menu";
+  const menu = doc.body.createDiv({
+    cls: "mermaid-scribe-copy-menu",
+  });
   menu.hidden = true;
   menu.setAttribute("role", "menu");
   menu.setAttribute("aria-label", t("copy.menuTitle"));
@@ -118,38 +116,35 @@ export function createCopyControl(
   menu.id = menuId;
   toggleBtn.setAttribute("aria-controls", menuId);
 
-  const menuTitle = doc.createElement("div");
-  menuTitle.className = "mermaid-scribe-copy-menu-title";
-  menuTitle.textContent = t("copy.menuTitle");
-  menu.appendChild(menuTitle);
+  menu.createDiv({
+    cls: "mermaid-scribe-copy-menu-title",
+    text: t("copy.menuTitle"),
+  });
 
   const items = FORMATS.map((format) => {
-    const item = doc.createElement("button");
+    const item = menu.createEl("button", {
+      cls: "mermaid-scribe-copy-item",
+    });
     item.type = "button";
-    item.className = "mermaid-scribe-copy-item";
     item.dataset.format = format;
     item.id = `${menuId}-${format}`;
     item.setAttribute("role", "menuitemradio");
     item.setAttribute("aria-checked", "false");
     item.tabIndex = -1;
-    const text = doc.createElement("span");
-    text.className = "mermaid-scribe-copy-item-text";
-    const title = doc.createElement("span");
-    title.className = "mermaid-scribe-copy-item-title";
-    title.textContent = formatName(format);
-    const desc = doc.createElement("span");
-    desc.className = "mermaid-scribe-copy-item-desc";
-    desc.textContent = formatDescription(format);
-    text.append(title, desc);
-    const check = doc.createElement("span");
-    check.className = "mermaid-scribe-copy-item-check";
+    const text = item.createSpan({ cls: "mermaid-scribe-copy-item-text" });
+    text.createSpan({
+      cls: "mermaid-scribe-copy-item-title",
+      text: formatName(format),
+    });
+    text.createSpan({
+      cls: "mermaid-scribe-copy-item-desc",
+      text: formatDescription(format),
+    });
+    const check = item.createSpan({ cls: "mermaid-scribe-copy-item-check" });
     check.setAttribute("aria-hidden", "true");
     appendIcon(check, ICON_PATHS.check, 14);
-    item.append(text, check);
-    menu.appendChild(item);
     return item;
   });
-  doc.body.appendChild(menu);
 
   let menuOpen = false;
   let activeIndex = 0;
