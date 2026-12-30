@@ -1,4 +1,6 @@
 import { t } from "../i18n";
+import { createCopyControl, type CopyControlHandle } from "./copy-control";
+import { serializeSvgForExport } from "./fullscreen-export";
 
 const MIN_SCALE = 0.5;
 const MAX_SCALE = 4;
@@ -52,6 +54,7 @@ interface ViewerState {
   } | null;
   abort: AbortController;
   reducedMotion: boolean;
+  copyControl: CopyControlHandle;
 }
 
 export interface FullscreenOpenOptions {
@@ -251,6 +254,11 @@ class DiagramFullscreenViewer {
     });
 
     const actions = top.createDiv({ cls: "mermaid-scribe-fs-actions" });
+    const copyControl = createCopyControl({
+      parent: actions,
+      variant: "fullscreen",
+      getSvg: () => serializeSvgForExport(sourceSvg),
+    });
     const downloadBtn = options.onDownload
       ? createIconButton(
           actions,
@@ -314,6 +322,7 @@ class DiagramFullscreenViewer {
       drag: null,
       abort: new AbortController(),
       reducedMotion: reduceMotion,
+      copyControl,
     };
     this.state = state;
     const { signal } = state.abort;
@@ -516,6 +525,7 @@ class DiagramFullscreenViewer {
     if (!state || !state.open) return;
     state.open = false;
     state.abort.abort();
+    state.copyControl.destroy();
     this.state = null;
     this.finishClosing();
 
@@ -561,6 +571,7 @@ class DiagramFullscreenViewer {
     if (state) {
       state.open = false;
       state.abort.abort();
+      state.copyControl.destroy();
       state.overlay.remove();
       state.doc.body.classList.remove("mermaid-scribe-fs-lock");
       this.state = null;

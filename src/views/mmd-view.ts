@@ -62,6 +62,10 @@ import {
 } from "../analysis/frontmatter";
 import { mermaidDocumentLinter } from "../editor/mermaid-diagnostics";
 import { renderMermaidInto } from "../rendering/diagram-render";
+import {
+  createCopyControl,
+  type CopyControlHandle,
+} from "../rendering/copy-control";
 import { extractSymbols, MermaidSymbol } from "../analysis/symbols";
 import { ConfirmReplaceModal } from "../modals/confirm-replace-modal";
 import { ExportModal } from "../modals/export-modal";
@@ -250,6 +254,7 @@ export class MmdView extends TextFileView {
   private modeSwitching = false;
   private modeSwitchTimer: number | null = null;
   private wrapButtonEl: HTMLButtonElement | null = null;
+  private previewCopyControl: CopyControlHandle | null = null;
   private wrapLines = false;
   private readonly wrapCompartment = new Compartment();
   private readonly languageCompartment = new Compartment();
@@ -340,6 +345,12 @@ export class MmdView extends TextFileView {
     });
     setIcon(downloadButton, "download");
     downloadButton.addEventListener("click", () => this.openExportModal());
+    this.previewCopyControl?.destroy();
+    this.previewCopyControl = createCopyControl({
+      parent: downloadWrap,
+      variant: "preview",
+      getSvg: () => this.renderSvgForExport(),
+    });
 
     const controls = this.previewEl.createDiv({
       cls: "mermaid-scribe-preview-controls",
@@ -554,6 +565,8 @@ export class MmdView extends TextFileView {
   }
 
   async onClose(): Promise<void> {
+    this.previewCopyControl?.destroy();
+    this.previewCopyControl = null;
     if (this.previewTimer !== null) {
       window.clearTimeout(this.previewTimer);
       this.previewTimer = null;

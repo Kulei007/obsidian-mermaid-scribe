@@ -65,6 +65,12 @@ vault.
 - **Diagnostics** — Mermaid parse errors are underlined at the offending line
   using the Mermaid library bundled with Obsidian.
 - **Export** — save the current diagram as SVG or 2x PNG next to the source file.
+- **Copy diagram** — rendered Markdown blocks and `.mmd` split previews get a copy
+  control in the top-left of the preview toolbar, and the fullscreen action bar
+  gets the same control. The main button reuses the last format (PNG 2x by
+  default); the dropdown switches between PNG and SVG. Both formats have a white
+  background and copy directly to the clipboard without opening the export
+  dialog.
 - **Color picker** — type `#` inside mermaid blocks (notes or `.mmd`) to open
   the same swatch menu: draw.io quick styles, "More colors…" for the full
   picker, and "Type # manually". Typing `(` right after `rgb` / `rgba` inserts
@@ -83,7 +89,7 @@ vault.
   top-right corner. Clicking it opens a dark lightbox with grab-to-pan
   dragging, pointer-anchored wheel zoom (50%–400%) rendered as a lossless
   vector SVG at the actual zoomed size (light-palette diagrams get a white
-  background), a download button (SVG / PNG through the export dialog), a
+  background), a copy button (PNG / SVG), a download button (SVG / PNG through the export dialog), a
   reset-view button (also double-click or `0`) and keyboard shortcuts (`+`,
   `-`, `Esc`).
 - **Release notes** — after the plugin updates and a new version loads, a

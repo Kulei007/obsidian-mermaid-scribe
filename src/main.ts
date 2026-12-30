@@ -59,6 +59,11 @@ import {
 } from "./settings";
 import { t } from "./i18n";
 import { detectColorFormat, formatColor } from "./colors";
+import {
+  hydrateCopyFormat,
+  normalizeCopyFormat,
+  subscribeCopyFormat,
+} from "./utils/copy-format";
 import { MermaidEmbed } from "./embeds/mmd-embed";
 import {
   compareVersions,
@@ -114,6 +119,14 @@ export default class MermaidScribePlugin extends Plugin {
   async onload(): Promise<void> {
     this.unloading = false;
     await this.loadSettings();
+    hydrateCopyFormat(this.settings.lastCopyFormat);
+    this.register(
+      subscribeCopyFormat((format) => {
+        if (this.settings.lastCopyFormat === format) return;
+        this.settings.lastCopyFormat = format;
+        void this.saveSettings();
+      }),
+    );
     this.applyAlignmentToOpenContent();
 
     this.registerView(VIEW_TYPE_MMD, (leaf) => new MmdView(leaf, this));
@@ -252,6 +265,9 @@ export default class MermaidScribePlugin extends Plugin {
     if (typeof this.settings.lastSeenVersion !== "string") {
       this.settings.lastSeenVersion = "";
     }
+    this.settings.lastCopyFormat = normalizeCopyFormat(
+      this.settings.lastCopyFormat,
+    );
   }
 
   async saveSettings(): Promise<void> {

@@ -3,6 +3,7 @@ import type MermaidScribePlugin from "./main";
 import { DIAGRAM_TEMPLATES } from "./templates";
 import { isMermaidParserAvailable } from "./editor/mermaid-diagnostics";
 import { t, templateLabel } from "./i18n";
+import type { CopyFormat } from "./utils/copy-format";
 
 export interface MermaidScribeSettings {
   takeOverMmdExtensions: boolean;
@@ -14,6 +15,7 @@ export interface MermaidScribeSettings {
   diagramAlignment: "left" | "center" | "right";
   mmdSplitRatio: number;
   lastSeenVersion: string;
+  lastCopyFormat: CopyFormat;
 }
 
 export const DEFAULT_SETTINGS: MermaidScribeSettings = {
@@ -26,6 +28,7 @@ export const DEFAULT_SETTINGS: MermaidScribeSettings = {
   diagramAlignment: "left",
   mmdSplitRatio: 0.5,
   lastSeenVersion: "",
+  lastCopyFormat: "png",
 };
 
 export class MermaidScribeSettingTab extends PluginSettingTab {

@@ -12,6 +12,10 @@ import { t } from "../i18n";
 import { ExportModal } from "../modals/export-modal";
 import { renderMermaidInto } from "../rendering/diagram-render";
 import {
+  createCopyControl,
+  type CopyControlHandle,
+} from "../rendering/copy-control";
+import {
   defaultPathBesideFile,
   exportDiagram,
 } from "../utils/diagram-export";
@@ -48,6 +52,7 @@ class MarkdownBlockController {
   private cssRef: EventRef | null;
   private activeLeafRef: EventRef | null;
   private layoutRef: EventRef | null;
+  private copyControl: CopyControlHandle | null = null;
   private readonly onScroll: () => void;
   private readonly onWindowResize: () => void;
   private readonly onFocusChange: () => void;
@@ -129,6 +134,12 @@ class MarkdownBlockController {
       event.preventDefault();
       event.stopPropagation();
       this.openExportModal();
+    });
+    this.copyControl = createCopyControl({
+      parent: downloadWrap,
+      variant: "preview",
+      preserveTriggerFocus: true,
+      getSvg: () => this.serializeDiagramSvg(),
     });
 
     const controls = this.panelEl.createDiv({
@@ -709,6 +720,8 @@ class MarkdownBlockController {
       this.plugin.app.workspace.offref(this.layoutRef);
       this.layoutRef = null;
     }
+    this.copyControl?.destroy();
+    this.copyControl = null;
     this.toggleEl.remove();
     this.panelEl.remove();
     activeControllers.delete(this);
