@@ -1,6 +1,7 @@
 import { t } from "../i18n";
 import { withOpaqueBackground, svgToPng } from "./diagram-export";
 import type { CopyFormat } from "./copy-format";
+import { buildSvgClipboardHtml } from "./copy-clipboard-payload";
 
 function canWriteClipboard(): boolean {
   return (
@@ -10,34 +11,45 @@ function canWriteClipboard(): boolean {
   );
 }
 
+function pngBlob(png: ArrayBuffer): Blob {
+  return new Blob([new Uint8Array(png)], { type: "image/png" });
+}
+
 async function writeSvgToClipboard(svg: string): Promise<void> {
-  if (canWriteClipboard()) {
-    try {
-      await navigator.clipboard.write([
-        new ClipboardItem({
-          "image/svg+xml": new Blob([svg], { type: "image/svg+xml" }),
-          "text/plain": new Blob([svg], { type: "text/plain" }),
-        }),
-      ]);
-      return;
-    } catch {
-      // Some platforms do not accept SVG in the async clipboard; try text
-      // below so the copied markup can still be pasted as source.
-    }
-    try {
-      await navigator.clipboard.write([
-        new ClipboardItem({
-          "text/plain": new Blob([svg], { type: "text/plain" }),
-        }),
-      ]);
-      return;
-    } catch {
-      // Fall through to writeText.
-    }
+  if (!canWriteClipboard()) {
+    throw new Error(t("copy.clipboardUnavailable"));
   }
-  if (typeof navigator.clipboard?.writeText === "function") {
-    await navigator.clipboard.writeText(svg);
-    return;
+
+  const svgBlob = new Blob([svg], { type: "image/svg+xml" });
+  const htmlBlob = new Blob([buildSvgClipboardHtml(svg)], {
+    type: "text/html",
+  });
+  let png: ArrayBuffer | null = null;
+  try {
+    // Raster fallback keeps document editors that do not understand SVG
+    // images from falling back to raw markup.
+    png = await svgToPng(svg, 2, false);
+  } catch {
+    png = null;
+  }
+
+  const payloads: Array<Record<string, Blob>> = [];
+  const complete: Record<string, Blob> = {
+    "image/svg+xml": svgBlob,
+    "text/html": htmlBlob,
+  };
+  if (png) complete["image/png"] = pngBlob(png);
+  payloads.push(complete);
+  if (png) payloads.push({ "image/png": pngBlob(png) });
+  payloads.push({ "text/html": htmlBlob });
+
+  for (const types of payloads) {
+    try {
+      await navigator.clipboard.write([new ClipboardItem(types)]);
+      return;
+    } catch {
+      // Try the next, more widely supported image representation.
+    }
   }
   throw new Error(t("copy.clipboardUnavailable"));
 }
@@ -49,9 +61,7 @@ async function writePngToClipboard(svg: string): Promise<void> {
     throw new Error(t("copy.clipboardUnavailable"));
   }
   await navigator.clipboard.write([
-    new ClipboardItem({
-      "image/png": new Blob([new Uint8Array(png)], { type: "image/png" }),
-    }),
+    new ClipboardItem({ "image/png": pngBlob(png) }),
   ]);
 }
 

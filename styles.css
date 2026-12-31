@@ -1092,7 +1092,8 @@ body.mermaid-scribe-align-right div.mermaid {
   color: var(--text-success);
 }
 
-.mm-nontext {
+.mm-nontext,
+.mm-nontext span {
   color: var(--color-purple, var(--text-accent));
 }
 
